@@ -1,0 +1,42 @@
+# Secrets: never commit these
+clouds.yaml
+*clouds.yaml*
+.js2.conf
+.env
+*.pem
+*.key
+id_rsa*
+id_ed25519*
+id_ecdsa*
+*.ppk
+
+# Paper and large files
+*.pdf
+
+# Datasets and model checkpoints (large, easy to recreate)
+data/
+datasets/
+checkpoints/
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+*.npz
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.ipynb_checkpoints/
+
+# Logs and tracking tools
+*.log
+wandb/
+runs/
+lightning_logs/
+
+# Editor and OS
+.vscode/
+.DS_Store
+Thumbs.db
