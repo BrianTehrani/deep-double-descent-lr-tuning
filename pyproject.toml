@@ -1,0 +1,10 @@
+[project]
+name = "ddtest"
+version = "0.1.0"
+description = "Does the double descent peak survive per-width learning-rate tuning?"
+requires-python = ">=3.10"
+dependencies = ["torch", "torchvision", "numpy", "matplotlib"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

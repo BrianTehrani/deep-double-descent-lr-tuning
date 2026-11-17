@@ -1,7 +1,6 @@
 # Secrets: never commit these
 clouds.yaml
 *clouds.yaml*
-.js2.conf
 .env
 *.pem
 *.key
@@ -40,3 +39,6 @@ lightning_logs/
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Local cloud session state (open billing interval)
+.cloud_state.json
