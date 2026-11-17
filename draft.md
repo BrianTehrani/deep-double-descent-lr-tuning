@@ -84,7 +84,7 @@ A full draft of your report with the experiment designed and at least preliminar
 | Training error at the peak | About zero | About zero (this does not discriminate, so it is only a sanity check) |
 | Peak location | Stays where training error first reaches about zero | Moves or disappears as the learning rate changes |
 
-**Decision rule:** Peak height is defined as the largest test error over widths 8 to 16 minus the test error at width 64. The thresholds above (20 percent and 50 percent) are fixed before running. A shrinkage between 20 and 50 percent is reported as inconclusive. Tuning the learning rate may itself shift where training error reaches zero. If so, we report the shift, since that is still informative about what causes the peak.
+**Decision rule:** Each arm gets its own critical region, running from the lowest-error width before the interpolation threshold (the valley) up to twice the threshold width. Peak height is the largest test error in that region minus the higher of its two sides (the valley and the largest width), so a curve without a bump scores zero. The thresholds above (20 percent and 50 percent) are fixed before running. A shrinkage between 20 and 50 percent is reported as inconclusive. The alternative counts only if the tuned arm still fits the noisy training labels at the peak width; otherwise a lower peak is under-fitting, which the paper also predicts. Full definitions are in PLAN.md and `src/ddtest/analyze.py`.
 
 ### **5.3 Setup**
 
