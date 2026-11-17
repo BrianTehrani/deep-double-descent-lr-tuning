@@ -137,3 +137,74 @@ The team has one Linux machine with an A100 on Jetstream2 (NSF ACCESS allocation
 - **Team rules:** One person launches the instance, and anyone on the team can start, stop, and log in. Never touch another team's instance. Use the GPU for course work only.
 - **Keeping results:** Push code to git and copy results back with `js2 pull-results`, since all instances are deleted after grades. Log each run's seed, width, learning rate, and final train and test error to a file as runs finish, so a stopped machine loses nothing.
 - **Acknowledgment:** The final report must acknowledge NSF ACCESS and Jetstream2 (Indiana University).
+
+---
+
+## **6. Preliminary Results (Toy Experiment)**
+
+### **6.1 Setup**
+
+This is a small stand-in for the main experiment. It tests the pipeline and the decision rule on a setting cheap enough to run on a laptop.
+
+- **Data:** MNIST, 4,000 training and 1,000 validation images drawn from the training set, 20 percent label noise on both (a wrong label chosen uniformly), clean 10,000-image test set.
+- **Model:** one hidden layer of ReLU units, 15 widths from 2 to 1,024.
+- **Training:** Adam, batch 128, 1,000 epochs, no weight decay, no early stopping.
+- **Arms:** learning rates 3e-4, 1e-3 (the fixed baseline) and 3e-3, with 3 seeds each. The tuned arm picks the rate with the lowest validation error at each width.
+- **Scale:** 135 runs on the laptop GPU (NVIDIA RTX 2000 Ada), under a minute each, 0 cloud credits. No run diverged or failed.
+
+### **6.2 Main Result**
+
+![Test error vs. width](figures/fig1_test_vs_width.png)
+
+*Figure 1: Test error vs. width for each learning rate and for the tuned arm (red). Bands show one standard deviation over seeds. The bottom panel shows train error on the noisy labels.*
+
+| | Fixed rate (1e-3) | Tuned per width |
+|---|---|---|
+| Width where train error first reaches 1 percent or less | 16 | 24 |
+| Peak width and test error | 12, 0.393 | 16, 0.324 |
+| Peak height (95% CI) | 0.026 (0.004 to 0.048) | 0.026 (0.019 to 0.043) |
+| Shrinkage (95% CI) | | -1% (-438% to 22%) |
+
+**Verdict under the pre-registered rule:** supports the paper (the peak survives tuning), but not firm. With 3 seeds the confidence interval crosses the 20 percent threshold.
+
+### **6.3 Where Tuning Helps**
+
+![Gap between fixed and tuned test error by width](figures/fig2_gap_vs_width.png)
+
+*Figure 2: Test error of the fixed rate minus the tuned arm, by width.*
+
+Tuning lowers test error by 6 to 7 points at widths 4 to 16 and by about 0 above width 48. So the learning rate matters most around the threshold, as our alternative predicted. But it lowers the whole bump region instead of flattening the bump, so the peak height does not change.
+
+### **6.4 Why the Peak Moves**
+
+![Share of noisy labels fit by width](figures/fig5_memorization.png)
+
+*Figure 3: Share of noisy-labeled training images whose wrong label the model reproduces after 1,000 epochs.*
+
+The rate chosen near the threshold (3e-4) fits the noisy labels more slowly. At width 12 it fits 66 percent of them, against 85 percent for the fixed rate. This pushes the interpolation threshold from width 16 to 24, and the peak moves with it. That is what the paper's effective model complexity view predicts: the peak follows the point where the training procedure can just fit the data, and the learning rate is part of the training procedure.
+
+### **6.5 Training Time**
+
+![Test error over width and epochs](figures/fig3_epochwise_heatmap.png)
+
+*Figure 4: Test error over width and training epochs for the fixed rate (seed mean).*
+
+![Test error over epochs for three widths](figures/fig4_epoch_curves.png)
+
+*Figure 5: Test error over epochs at widths 2, 12 (the peak) and 1,024.*
+
+At every width, test error is lowest around epochs 10 to 30 and rises as the noisy labels are memorized. At width 12 it falls to 0.12 near epoch 15 and climbs to 0.39 by epoch 1,000. A smaller learning rate partly acts like stopping early. We see no clear second descent over epochs in this setting; the paper reports epoch-wise double descent mainly for larger convolutional models.
+
+### **6.6 Limits of the Toy Result**
+
+- **Not the paper's setting:** an MLP on MNIST with a small peak (2.6 points) cannot confirm or refute the paper's ResNet18 result.
+- **Grid too narrow:** the tuned arm chose the lowest rate in the grid (3e-4) at every width from 2 to 24, so a lower rate might do better exactly where it matters.
+- **Few seeds:** 3 seeds give only 10 distinct bootstrap resamples, so the confidence intervals are rough.
+
+### **6.7 Next Steps**
+
+1. Add learning rates 1e-4 and 3e-5 to the toy grid and use 5 seeds (laptop, no credits).
+2. Reproduce the paper's Figure 1 (ResNet18, CIFAR-10, 15 percent noise) on the team instance `double-descent`, starting with one timed run on the 10 GB slice.
+3. Run the main comparison at that scale with the epoch budget fixed from the timing run.
+
+**Compute status:** the Jetstream2 pipeline is tested end to end (launch or start, set up, push code, run tests and a sweep on the GPU, pull results, shelve). Credits used so far: about 2.8 of 10,000 (1.7 for the connection smoke test, 1.1 for the SSH key check on `double-descent`).
