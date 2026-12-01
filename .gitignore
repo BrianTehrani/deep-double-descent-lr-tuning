@@ -42,3 +42,9 @@ Thumbs.db
 
 # Local cloud session state (open billing interval)
 .cloud_state.json
+*.aux
+*.bbl
+*.blg
+*.out
+*.log
+report/final/main.pdf
