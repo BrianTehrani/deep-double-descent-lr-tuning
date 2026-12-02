@@ -108,6 +108,26 @@ def test_fitting_arm_has_no_fake_step_when_low_rate_never_fits():
     assert s["fit_peak_height"] == pytest.approx(s["peak_height_baseline"])
 
 
+def test_per_lr_stats_and_gaps():
+    moved = [0.30, 0.20, 0.21, 0.22, 0.36, 0.20]
+    s = summ(fake_runs(BASE, moved, tuned_train=[0.3, 0.3, 0.2, 0.1, 0.0, 0.0]))
+    p = {q["lr"]: q for q in s["per_lr"]}
+    assert p[1e-3]["w_star"] == 8 and p[1e-3]["H"] == pytest.approx(s["peak_height_baseline"])
+    assert p[3e-3]["w_star"] == 32 and p[3e-3]["peak_width"] == 32     # its own peak, at its own threshold
+    assert p[1e-3]["H_ci"][0] <= p[1e-3]["H"] <= p[1e-3]["H_ci"][1]
+    i8 = s["widths"].index(8)
+    assert s["gap_tuned"]["mean"][i8] == pytest.approx(0.35 - 0.21, abs=0.01)
+    assert s["gap_fit"]["mean"][i8] == pytest.approx(0.0, abs=1e-9)
+
+
+def test_report_figures_render(tmp_path):
+    from ddtest import figures
+    runs = fake_runs(BASE, [0.30, 0.20, 0.21, 0.21, 0.20, 0.19])
+    figures.make_all(runs, summ(runs), tmp_path, "t")
+    for name in ("main", "heatmap", "per_lr", "gap"):
+        assert (tmp_path / f"t_{name}.pdf").stat().st_size > 1000
+
+
 def test_tuned_arm_that_never_interpolates_cannot_discriminate():
     flat = [0.30, 0.20, 0.21, 0.21, 0.20, 0.19]
     s = summ(fake_runs(BASE, flat, tuned_train=[0.3] * 6))

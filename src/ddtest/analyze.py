@@ -217,6 +217,30 @@ def summarize(runs, baseline_lr, n_boot=2000, rng_seed=0) -> dict:
         return [float(np.percentile(v, 2.5)), float(np.percentile(v, 97.5))] if len(v) else [float("nan")] * 2
 
     hb_ci, ht_ci, s_ci, hf_ci, sf_ci = ci(0), ci(1), ci(2), ci(3), ci(4)
+
+    # Descriptive: every learning rate as its own fixed arm. The paper predicts each rate has a peak
+    # that follows its own threshold; the alternative predicts some fitting rate with little or no peak.
+    per_lr = []
+    for j, lr in enumerate(lrs):
+        te, tr = A["test_err"][:, j], A["train_err"][:, j]
+        st = arm_stats(widths, te, tr)
+        hs = [arm_stats(widths, te[:, ix], tr[:, ix])["H"]
+              for ix in (rng.integers(0, len(seeds), len(seeds)) for _ in range(n_boot))]
+        hs = np.array(hs)[np.isfinite(hs)]
+        per_lr.append({"lr": float(lr), "w_star": st["w_star"], "peak_width": st["peak_width"], "H": st["H"],
+                       "H_ci": [float(np.percentile(hs, 2.5)), float(np.percentile(hs, 97.5))] if len(hs) else [float("nan")] * 2,
+                       "bump": st["bump"], "n_diverged": int(diverged[:, j].sum()),
+                       "test_mean": np.nanmean(te, 1).tolist(), "test_std": np.nanstd(te, 1).tolist(),
+                       "train_mean": np.nanmean(tr, 1).tolist(),
+                       "memorized_mean": np.nanmean(A["train_noisy_memorized"][:, j], 1).tolist()})
+
+    # Paired per-seed gaps (fixed minus each tuned arm), with a bootstrap CI of the seed mean.
+    def gap_ci(g):
+        means = np.array([np.nanmean(g[:, rng.integers(0, g.shape[1], g.shape[1])], 1) for _ in range(n_boot)])
+        return np.nanmean(g, 1).tolist(), np.percentile(means, 2.5, 0).tolist(), np.percentile(means, 97.5, 0).tolist()
+
+    gap_t = gap_ci(A["test_err"][:, jb] - A["test_err"][W, sel])
+    gap_f = gap_ci(A["test_err"][:, jb] - A["test_err"][W, self_])
     base_test, tuned_test, fit_test = A["test_err"][:, jb], A["test_err"][W, sel], A["test_err"][W, self_]
     tuned_train_mean = np.nanmean(A["train_err"][W, sel], 1)
     fit_train_mean = np.nanmean(A["train_err"][W, self_], 1)
@@ -253,6 +277,9 @@ def summarize(runs, baseline_lr, n_boot=2000, rng_seed=0) -> dict:
         "fit_decision": decide(s_f, sf_ci, b["H"], hb_ci[0], b["w_star"], f["w_star"], fit_train_at_peak, b["peak_width"]),
         "fit_test_mean": np.nanmean(fit_test, 1).tolist(), "fit_test_std": np.nanstd(fit_test, 1).tolist(),
         "fit_train_mean": fit_train_mean.tolist(),
+        "per_lr": per_lr,
+        "gap_tuned": {"mean": gap_t[0], "lo": gap_t[1], "hi": gap_t[2]},
+        "gap_fit": {"mean": gap_f[0], "lo": gap_f[1], "hi": gap_f[2]},
     }
 
 
@@ -391,6 +418,11 @@ def write_markdown(summ, out: Path):
              f"shrinkage {summ['fit_shrinkage']:.1%} (95% CI {summ['fit_shrinkage_ci'][0]:.1%} to {summ['fit_shrinkage_ci'][1]:.1%}), "
              f"selected lr {summ['fit_selected_lr']}",
              f"- **Secondary decision: {summ['fit_decision']}**",
+             "", "Each learning rate as its own fixed arm (descriptive):", "",
+             "| lr | w* | peak width | peak height H (95% CI) | region-free bump | diverged runs |",
+             "|---|---|---|---|---|---|",
+             *[f"| {p['lr']:g} | {p['w_star']} | {p['peak_width']} | {p['H']:.4f} ({p['H_ci'][0]:.4f} to {p['H_ci'][1]:.4f}) | "
+               f"{p['bump']:.4f} | {p['n_diverged']} |" for p in summ["per_lr"]],
              f"- Note: {summ['bootstrap_note']}" if summ['bootstrap_note'] else "", "",
              "| width | baseline test err | tuned test err | selected lr | baseline train err | tuned train err | tuned noisy labels fit |",
              "|---|---|---|---|---|---|---|"]

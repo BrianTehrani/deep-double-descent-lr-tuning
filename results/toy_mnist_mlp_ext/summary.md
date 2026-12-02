@@ -13,6 +13,16 @@
 - Secondary arm (tuned among rates that fit the noisy labels): w* 16, peak at 12, peak height 0.0241 (95% CI 0.0123 to 0.0450), shrinkage 0.0% (95% CI 0.0% to 0.0%), selected lr [0.001, 0.001, 0.001, 0.001, 0.001, 0.0003, 0.001, 0.0001, 0.0001, 0.0001, 0.001, 0.001, 3e-05, 3e-05, 3e-05]
 - **Secondary decision: supports the paper (peak survives learning-rate tuning); firm (CI inside the band)**
 
+Each learning rate as its own fixed arm (descriptive):
+
+| lr | w* | peak width | peak height H (95% CI) | region-free bump | diverged runs |
+|---|---|---|---|---|---|
+| 3e-05 | 256 | 192 | 0.0066 (0.0051 to 0.0095) | 0.0066 | 0 |
+| 0.0001 | 48 | 32 | 0.0312 (0.0287 to 0.0374) | 0.0312 | 0 |
+| 0.0003 | 24 | 16 | 0.0306 (0.0214 to 0.0397) | 0.0306 | 0 |
+| 0.001 | 16 | 12 | 0.0241 (0.0123 to 0.0450) | 0.0241 | 0 |
+| 0.003 | 24 | 16 | 0.0000 (0.0000 to 0.0180) | 0.0082 | 0 |
+
 
 | width | baseline test err | tuned test err | selected lr | baseline train err | tuned train err | tuned noisy labels fit |
 |---|---|---|---|---|---|---|
