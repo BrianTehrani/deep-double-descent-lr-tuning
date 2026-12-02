@@ -119,3 +119,12 @@ underfit small widths as a peak, and measuring H against the largest width alone
 - **Rule:** per width, choose the rate with the lowest seed-mean validation error among the rates whose seed-mean train error is 1% or less there. Widths where no rate fits use the main selection.
 - **Why it was added:** with a fixed epoch budget, validation can favor a slow rate that never fits the noise (early stopping in disguise). The main rule's guard then rules that out, so the main analysis alone can never support the alternative in that case. The secondary arm tests the hypothesis exactly as stated: does a better rate *at interpolation* shrink the peak?
 - **How it is reported:** with its own H, S, bootstrap CI and decision, always next to the main arm. The main arm is reported first.
+
+**Correction, same day, before any CIFAR-10 grid result existed:**
+- **What changed:** the first version of the secondary arm fell back to the main selection at widths where no rate fits. Now widths where no rate fits keep the baseline rate.
+- **Why:** on the extended toy grid (375 runs), the main selection picked 3e-5 at those widths. That rate never fits the noise and stops early in effect, so the secondary curve stepped from about 0.14 to about 0.38 at the threshold, a fake peak of 0.23. With the fix, the secondary arm differs from the baseline only where a fitting rate exists.
+- **Test:** `test_fitting_arm_has_no_fake_step_when_low_rate_never_fits`.
+
+**Toy result with 5 learning rates and 5 seeds (results/toy_mnist_mlp_ext):**
+- Main arm: does not support the alternative. Tuning picks 3e-5, which never fits the noise (train error 0.24 at width 12).
+- Secondary arm: S = 0%. The baseline peak (width 12, train error 2.9%) sits where no rate reaches 1% train error, so this arm cannot change it.

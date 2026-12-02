@@ -93,10 +93,19 @@ def test_select_lr_fitting_falls_back_and_skips_diverged():
     tr = np.array([[[0.5], [0.5]], [[0.0], [0.2]], [[0.0], [0.0]]])
     dv = np.zeros_like(val, bool)
     dv[2, 1, 0] = True                                                     # best-val rate diverged at width 2
-    sel = analyze.select_lr_fitting(val, tr, dv)
-    assert sel[0] == analyze.select_lr(val, dv)[0] == 1    # nothing fits: same as the main selection
+    sel = analyze.select_lr_fitting(val, tr, dv, baseline=0)
+    assert sel[0] == 0                                      # nothing fits: keep the baseline rate
     assert sel[1] == 0                                      # only rate 0 fits, though rate 1 has lower val
     assert sel[2] == 0                                      # rate 1 diverged, so it cannot be chosen
+
+
+def test_fitting_arm_has_no_fake_step_when_low_rate_never_fits():
+    # A slow rate wins validation everywhere by never fitting (early stopping in disguise). The
+    # secondary arm must not mix it in below the threshold: it equals the baseline there.
+    slow = [0.15, 0.12, 0.12, 0.12, 0.12, 0.12]
+    s = summ(fake_runs(BASE, slow, tuned_train=[0.3] * 6))
+    assert s["fit_test_mean"] == pytest.approx(s["baseline_test_mean"])
+    assert s["fit_peak_height"] == pytest.approx(s["peak_height_baseline"])
 
 
 def test_tuned_arm_that_never_interpolates_cannot_discriminate():

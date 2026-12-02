@@ -22,7 +22,9 @@ tuned learning rate that only *moves* the peak is not mistaken for one that remo
   fit the data there, that is the paper's own mechanism (the threshold moved), not ours.
 - Secondary arm, declared on 2026-12-01 before any CIFAR-10 grid data ("tuned among fitting rates"):
   per width, the learning rate with the lowest seed-mean validation error among the rates whose
-  seed-mean train error is <= 1% there; widths where no rate fits fall back to the main selection.
+  seed-mean train error is <= 1% there; widths where no rate fits keep the baseline rate (corrected
+  the same day, still before any CIFAR-10 grid data: the first version fell back to the main
+  selection, which put a fake step at the threshold on the toy grid).
   This tests the hypothesis exactly as stated (a better rate *at interpolation* shrinks the peak), so a
   fixed epoch budget cannot make validation favor a rate that wins only by not fitting the noise. It
   gets its own H, S, bootstrap CI and decision, and is always reported next to the main arm.
@@ -98,16 +100,20 @@ def select_lr(val_err: np.ndarray, diverged: np.ndarray) -> np.ndarray:
     return np.where(np.isnan(mean), np.inf, mean).argmin(axis=1)
 
 
-def select_lr_fitting(val_err: np.ndarray, train_err: np.ndarray, diverged: np.ndarray, thr=0.01) -> np.ndarray:
+def select_lr_fitting(val_err: np.ndarray, train_err: np.ndarray, diverged: np.ndarray, baseline: int,
+                      thr=0.01) -> np.ndarray:
     """Secondary arm: best rate by validation error among rates that fit the noisy labels (seed-mean
-    train error <= thr) at that width. Widths where no rate fits use the main selection."""
+    train error <= thr) at that width. Widths where no rate fits keep the baseline rate, so this arm
+    differs from the baseline only where a fitting rate exists. (Falling back to the main selection
+    instead mixes an early-stopped rate below the threshold with fitting rates above it, which creates
+    a step that looks like a peak; found on the toy grid before any CIFAR-10 grid data.)"""
     v = np.where(diverged, 1.0, val_err)
     tr = np.where(diverged, np.inf, train_err)
     with np.errstate(all="ignore"):
         vmean, trmean = np.nanmean(v, axis=2), np.nanmean(tr, axis=2)
     fits = np.nan_to_num(trmean, nan=np.inf) <= thr
     restricted = np.where(fits, np.nan_to_num(vmean, nan=np.inf), np.inf).argmin(axis=1)
-    return np.where(fits.any(axis=1), restricted, select_lr(val_err, diverged))
+    return np.where(fits.any(axis=1), restricted, baseline)
 
 
 def interp_width(widths, train_err_mean, thr=0.01):
@@ -187,7 +193,7 @@ def summarize(runs, baseline_lr, n_boot=2000, rng_seed=0) -> dict:
 
     def arms(idx):
         val, tr, dv = A["val_err"][:, :, idx], A["train_err"][:, :, idx], diverged[:, :, idx]
-        sel, self_ = select_lr(val, dv), select_lr_fitting(val, tr, dv)
+        sel, self_ = select_lr(val, dv), select_lr_fitting(val, tr, dv, jb)
         b = arm_stats(widths, A["test_err"][:, jb][:, idx], A["train_err"][:, jb][:, idx])
         t = arm_stats(widths, A["test_err"][W, sel][:, idx], A["train_err"][W, sel][:, idx])
         f = arm_stats(widths, A["test_err"][W, self_][:, idx], A["train_err"][W, self_][:, idx])
