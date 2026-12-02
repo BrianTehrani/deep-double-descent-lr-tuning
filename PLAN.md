@@ -98,3 +98,24 @@ underfit small widths as a peak, and measuring H against the largest width alone
   cannot confirm or refute the paper's ResNet18 result.
 - Three learning rates is a coarse search.
 - 3 seeds gives wide confidence intervals; the CI is reported with every number.
+
+## 8. CIFAR-10 grid settings and secondary analysis (declared 2026-12-01, before any grid data)
+
+**Pilot (results/pilot_laptop, results/pilot_a100):**
+- At lr 1e-4 on the full 45k training images, width 12 had fit only 61% of the noisy labels after 400 epochs. Interpolating there would take far more than 1,000 epochs (the paper used 4K).
+- On a 10k subset, width 12 reaches 0.9% train error at 500 epochs and width 24 reaches it by about 177. So the threshold sits near width 12, as in the paper's Fig. 1.
+- On the A100 10 GB slice, one 500-epoch run takes about 6 to 8 minutes at any width.
+
+**Grid (reduced replication of Fig. 1, reported as such):**
+- Model and data: PreActResNet18, CIFAR-10, 10,000 training and 5,000 validation images from the training set, 15% label noise, augmentation on.
+- Training: Adam, batch 128, no weight decay, 500 epochs, bf16 autocast.
+- Widths 2, 4, 6, 8, 10, 12, 16, 24, 32, 64.
+- Learning rates 1e-5, 3e-5, 1e-4 (baseline), 3e-4, 1e-3.
+- Seeds 0 to 4, run as two batches (0 to 2, then 3 and 4).
+
+**Main analysis:** unchanged (Section 2).
+
+**Secondary analysis ("tuned among fitting rates", `select_lr_fitting` in analyze.py):**
+- **Rule:** per width, choose the rate with the lowest seed-mean validation error among the rates whose seed-mean train error is 1% or less there. Widths where no rate fits use the main selection.
+- **Why it was added:** with a fixed epoch budget, validation can favor a slow rate that never fits the noise (early stopping in disguise). The main rule's guard then rules that out, so the main analysis alone can never support the alternative in that case. The secondary arm tests the hypothesis exactly as stated: does a better rate *at interpolation* shrink the peak?
+- **How it is reported:** with its own H, S, bootstrap CI and decision, always next to the main arm. The main arm is reported first.

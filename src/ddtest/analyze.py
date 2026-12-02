@@ -20,6 +20,12 @@ tuned learning rate that only *moves* the peak is not mistaken for one that remo
 - The alternative is only supported if the tuned arm still fits the noisy training labels (train
   error <= 1%) at the baseline's peak width. If tuning lowers the peak by picking a rate that does not
   fit the data there, that is the paper's own mechanism (the threshold moved), not ours.
+- Secondary arm, declared on 2026-12-01 before any CIFAR-10 grid data ("tuned among fitting rates"):
+  per width, the learning rate with the lowest seed-mean validation error among the rates whose
+  seed-mean train error is <= 1% there; widths where no rate fits fall back to the main selection.
+  This tests the hypothesis exactly as stated (a better rate *at interpolation* shrinks the peak), so a
+  fixed epoch budget cannot make validation favor a rate that wins only by not fitting the noise. It
+  gets its own H, S, bootstrap CI and decision, and is always reported next to the main arm.
 
 Usage: python -m ddtest.analyze results/toy/runs.jsonl --baseline-lr 1e-3 --out results/toy
 """
@@ -90,6 +96,18 @@ def select_lr(val_err: np.ndarray, diverged: np.ndarray) -> np.ndarray:
     with np.errstate(all="ignore"):
         mean = np.nanmean(v, axis=2)
     return np.where(np.isnan(mean), np.inf, mean).argmin(axis=1)
+
+
+def select_lr_fitting(val_err: np.ndarray, train_err: np.ndarray, diverged: np.ndarray, thr=0.01) -> np.ndarray:
+    """Secondary arm: best rate by validation error among rates that fit the noisy labels (seed-mean
+    train error <= thr) at that width. Widths where no rate fits use the main selection."""
+    v = np.where(diverged, 1.0, val_err)
+    tr = np.where(diverged, np.inf, train_err)
+    with np.errstate(all="ignore"):
+        vmean, trmean = np.nanmean(v, axis=2), np.nanmean(tr, axis=2)
+    fits = np.nan_to_num(trmean, nan=np.inf) <= thr
+    restricted = np.where(fits, np.nan_to_num(vmean, nan=np.inf), np.inf).argmin(axis=1)
+    return np.where(fits.any(axis=1), restricted, select_lr(val_err, diverged))
 
 
 def interp_width(widths, train_err_mean, thr=0.01):
@@ -168,29 +186,37 @@ def summarize(runs, baseline_lr, n_boot=2000, rng_seed=0) -> dict:
     W = np.arange(len(widths))
 
     def arms(idx):
-        sel = select_lr(A["val_err"][:, :, idx], diverged[:, :, idx])
+        val, tr, dv = A["val_err"][:, :, idx], A["train_err"][:, :, idx], diverged[:, :, idx]
+        sel, self_ = select_lr(val, dv), select_lr_fitting(val, tr, dv)
         b = arm_stats(widths, A["test_err"][:, jb][:, idx], A["train_err"][:, jb][:, idx])
         t = arm_stats(widths, A["test_err"][W, sel][:, idx], A["train_err"][W, sel][:, idx])
-        return sel, b, t
+        f = arm_stats(widths, A["test_err"][W, self_][:, idx], A["train_err"][W, self_][:, idx])
+        return sel, self_, b, t, f
 
-    sel, b, t = arms(np.arange(len(seeds)))
-    s = 1 - t["H"] / b["H"] if b["H"] > 0 else float("nan")
+    def shrink(hb, ht):
+        return 1 - ht / hb if hb > 0 else float("nan")
+
+    sel, self_, b, t, f = arms(np.arange(len(seeds)))
+    s, s_f = shrink(b["H"], t["H"]), shrink(b["H"], f["H"])
 
     rng = np.random.default_rng(rng_seed)
     boots = []
     for _ in range(n_boot):
-        _, bb, tt = arms(rng.integers(0, len(seeds), len(seeds)))  # paired, re-selecting the lr each time
-        boots.append((bb["H"], tt["H"], 1 - tt["H"] / bb["H"] if bb["H"] > 0 else np.nan))
-    boots = np.array(boots)
+        _, _, bb, tt, ff = arms(rng.integers(0, len(seeds), len(seeds)))  # paired, re-selecting the lr each time
+        boots.append((bb["H"], tt["H"], shrink(bb["H"], tt["H"]), ff["H"], shrink(bb["H"], ff["H"])))
+    boots = np.array(boots, dtype=float)
 
     def ci(col):
         v = boots[:, col][np.isfinite(boots[:, col])]
         return [float(np.percentile(v, 2.5)), float(np.percentile(v, 97.5))] if len(v) else [float("nan")] * 2
 
-    hb_ci, ht_ci, s_ci = ci(0), ci(1), ci(2)
-    base_test, tuned_test = A["test_err"][:, jb], A["test_err"][W, sel]
+    hb_ci, ht_ci, s_ci, hf_ci, sf_ci = ci(0), ci(1), ci(2), ci(3), ci(4)
+    base_test, tuned_test, fit_test = A["test_err"][:, jb], A["test_err"][W, sel], A["test_err"][W, self_]
     tuned_train_mean = np.nanmean(A["train_err"][W, sel], 1)
-    tuned_train_at_peak = float(tuned_train_mean[list(widths).index(b["peak_width"])])
+    fit_train_mean = np.nanmean(A["train_err"][W, self_], 1)
+    peak_i = list(widths).index(b["peak_width"])
+    tuned_train_at_peak = float(tuned_train_mean[peak_i])
+    fit_train_at_peak = float(fit_train_mean[peak_i])
     return {
         "widths": widths.tolist(), "lrs": lrs.tolist(), "seeds": seeds.tolist(), "dropped_seeds": dropped,
         "n_runs": len(runs), "n_diverged": int(diverged.sum()),
@@ -212,6 +238,15 @@ def summarize(runs, baseline_lr, n_boot=2000, rng_seed=0) -> dict:
         "tuned_train_mean": tuned_train_mean.tolist(),
         "baseline_memorized_mean": np.nanmean(A["train_noisy_memorized"][:, jb], 1).tolist(),
         "tuned_memorized_mean": np.nanmean(A["train_noisy_memorized"][W, sel], 1).tolist(),
+        # Secondary arm: tuned among rates that fit the noisy labels (declared before the CIFAR-10 data).
+        "fit_selected_lr": [float(lrs[i]) for i in self_],
+        "fit_interp_width": f["w_star"], "fit_critical_widths": widths[f["mask"]].tolist(),
+        "fit_peak_width": f["peak_width"], "fit_peak_height": f["H"], "fit_peak_height_ci": hf_ci,
+        "fit_bump": f["bump"], "fit_shrinkage": s_f, "fit_shrinkage_ci": sf_ci,
+        "fit_train_at_baseline_peak": fit_train_at_peak,
+        "fit_decision": decide(s_f, sf_ci, b["H"], hb_ci[0], b["w_star"], f["w_star"], fit_train_at_peak, b["peak_width"]),
+        "fit_test_mean": np.nanmean(fit_test, 1).tolist(), "fit_test_std": np.nanstd(fit_test, 1).tolist(),
+        "fit_train_mean": fit_train_mean.tolist(),
     }
 
 
@@ -247,6 +282,10 @@ def plots(runs, summ, out: Path):
     a1.plot(widths, tm, "-s", ms=4, color="crimson", lw=2, label="tuned per width (val)")
     a1.fill_between(widths, tm - ts, tm + ts, color="crimson", alpha=0.12)
     a2.plot(widths, summ["tuned_train_mean"], "-s", ms=3, color="crimson")
+    fm, fs = np.array(summ["fit_test_mean"]), np.array(summ["fit_test_std"])
+    a1.plot(widths, fm, "--^", ms=4, color="darkorange", lw=1.6, label="tuned among fitting rates")
+    a1.fill_between(widths, fm - fs, fm + fs, color="darkorange", alpha=0.10)
+    a2.plot(widths, summ["fit_train_mean"], "--^", ms=3, color="darkorange")
     shade(a1)
     a1.set_ylabel("test error (clean labels)")
     a1.legend(fontsize=8)
@@ -340,6 +379,12 @@ def write_markdown(summ, out: Path):
              f"- Peak height, tuned: {summ['peak_height_tuned']:.4f} (95% CI {summ['peak_height_tuned_ci'][0]:.4f} to {summ['peak_height_tuned_ci'][1]:.4f})",
              f"- Shrinkage: {summ['shrinkage']:.1%} (95% CI {summ['shrinkage_ci'][0]:.1%} to {summ['shrinkage_ci'][1]:.1%})",
              f"- **Decision: {summ['decision']}**",
+             f"- Secondary arm (tuned among rates that fit the noisy labels): w* {summ['fit_interp_width']}, "
+             f"peak at {summ['fit_peak_width']}, peak height {summ['fit_peak_height']:.4f} "
+             f"(95% CI {summ['fit_peak_height_ci'][0]:.4f} to {summ['fit_peak_height_ci'][1]:.4f}), "
+             f"shrinkage {summ['fit_shrinkage']:.1%} (95% CI {summ['fit_shrinkage_ci'][0]:.1%} to {summ['fit_shrinkage_ci'][1]:.1%}), "
+             f"selected lr {summ['fit_selected_lr']}",
+             f"- **Secondary decision: {summ['fit_decision']}**",
              f"- Note: {summ['bootstrap_note']}" if summ['bootstrap_note'] else "", "",
              "| width | baseline test err | tuned test err | selected lr | baseline train err | tuned train err | tuned noisy labels fit |",
              "|---|---|---|---|---|---|---|"]

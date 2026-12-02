@@ -72,6 +72,33 @@ def test_moved_peak_without_selection_help_keeps_its_height():
     assert s["shrinkage"] < 0.2
 
 
+def test_fitting_arm_ignores_rates_that_win_by_not_fitting():
+    # Same moved-peak case: the main arm picks the non-fitting rate at width 8. The secondary arm may
+    # only pick rates that fit there, so it keeps the baseline's peak and supports the paper.
+    moved = [0.30, 0.20, 0.21, 0.22, 0.36, 0.20]
+    s = summ(fake_runs(BASE, moved, tuned_train=[0.3, 0.3, 0.2, 0.1, 0.0, 0.0]))
+    i8 = s["widths"].index(8)
+    assert s["selected_lr"][i8] == 3e-3 and s["fit_selected_lr"][i8] == 1e-3
+    assert s["fit_train_at_baseline_peak"] <= 0.01
+    assert s["fit_shrinkage"] < 0.2 and s["fit_decision"].startswith("supports the paper")
+
+
+def test_fitting_arm_supports_alternative_when_a_fitting_rate_removes_peak():
+    s = summ(fake_runs(BASE, [0.30, 0.20, 0.21, 0.21, 0.20, 0.19]))   # both rates fit from width 8
+    assert s["fit_shrinkage"] > 0.5 and s["fit_decision"].startswith("supports the alternative")
+
+
+def test_select_lr_fitting_falls_back_and_skips_diverged():
+    val = np.array([[[0.5], [0.4]], [[0.3], [0.2]], [[0.3], [0.1]]])      # [width, lr, seed]
+    tr = np.array([[[0.5], [0.5]], [[0.0], [0.2]], [[0.0], [0.0]]])
+    dv = np.zeros_like(val, bool)
+    dv[2, 1, 0] = True                                                     # best-val rate diverged at width 2
+    sel = analyze.select_lr_fitting(val, tr, dv)
+    assert sel[0] == analyze.select_lr(val, dv)[0] == 1    # nothing fits: same as the main selection
+    assert sel[1] == 0                                      # only rate 0 fits, though rate 1 has lower val
+    assert sel[2] == 0                                      # rate 1 diverged, so it cannot be chosen
+
+
 def test_tuned_arm_that_never_interpolates_cannot_discriminate():
     flat = [0.30, 0.20, 0.21, 0.21, 0.20, 0.19]
     s = summ(fake_runs(BASE, flat, tuned_train=[0.3] * 6))
