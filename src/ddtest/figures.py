@@ -62,14 +62,17 @@ def _arm(summ, key, field):
     return np.array(summ[names[key][field]])
 
 
-def fig_main(summ, out, prefix):
+def fig_main(summ, out, prefix, show_fit=False, size=(5.5, 3.4)):
+    """Fixed vs tuned arm. The secondary arm is off by default: where no rate fits it repeats the fixed
+    rate and then jumps, which reads as a result; its numbers go in the table instead."""
     import matplotlib.pyplot as plt
     w = np.array(summ["widths"])
-    fig, (a1, a2) = plt.subplots(2, 1, figsize=(5.5, 3.4), sharex=True, gridspec_kw={"height_ratios": [2.2, 1]})
+    fig, (a1, a2) = plt.subplots(2, 1, figsize=size, sharex=True, gridspec_kw={"height_ratios": [2.2, 1]})
     crit = summ["critical_widths"]
     for ax in (a1, a2):
         ax.axvspan(min(crit), max(crit), color="#efefef", lw=0, zorder=0)
-    for z, (key, label, c, m, ls) in zip((5, 3, 4), ARMS):   # fixed rate on top where curves coincide
+    arms = ARMS if show_fit else ARMS[:2]
+    for z, (key, label, c, m, ls) in zip((5, 3, 4), arms):   # fixed rate on top where curves coincide
         mu, sd = _arm(summ, key, "mean"), _arm(summ, key, "std")
         if key != "fit":   # the fit arm equals one of the others where it falls back; its band adds clutter
             a1.fill_between(w, mu - sd, mu + sd, color=c, alpha=0.15, lw=0, zorder=1)
@@ -180,6 +183,40 @@ def fig_gap(summ, out, prefix):
     plt.close(fig)
 
 
+def fig_mem_path(runs, out, prefix, widths=(8, 10), lrs=(1e-4, 1e-3)):
+    """Test error against the share of noisy labels memorized, along training (seed mean at each logged
+    epoch), one panel per width. Compares rates at the same degree of interpolation."""
+    import matplotlib.pyplot as plt
+    styles = {lrs[0]: (BLUE, "o", "-"), lrs[1]: (ORANGE, "s", "--")}
+    fig, axes = plt.subplots(1, len(widths), figsize=(5.5, 2.1), sharey=True)
+    for ax, w in zip(np.atleast_1d(axes), widths):
+        for lr in lrs:
+            pts = {}
+            for r in runs:
+                c = r["config"]
+                if c["width"] == w and np.isclose(float(c["lr"]), lr) and not r.get("diverged"):
+                    for h in r["history"]:
+                        if h.get("train_noisy_memorized") is not None:
+                            pts.setdefault(h["epoch"], []).append((h["train_noisy_memorized"], h["test_err"]))
+            if not pts:
+                continue
+            eps = [e for e in sorted(pts) if e >= 20] or sorted(pts)   # skip the early, pre-memorization descent
+            m = np.array([np.mean(pts[e], 0) for e in eps])
+            c, mk, ls = styles[lr]
+            ax.plot(m[:, 0], m[:, 1], ls=ls, marker=mk, ms=3, lw=1.3, color=c, label=f"lr {lr:g}")
+            for k in (0, -1):
+                ax.annotate(f"ep {eps[k]}", m[k], textcoords="offset points", xytext=(0, 5), ha="center",
+                            fontsize=6, color=INK2)
+        ax.set_title(f"width {w}", color=INK2)
+        ax.set_xlabel("share of noisy labels memorized")
+        ax.set_xlim(0, 1.02)
+    np.atleast_1d(axes)[0].set_ylabel("test error")
+    np.atleast_1d(axes)[0].legend(loc="lower right")
+    fig.tight_layout(w_pad=1.0)
+    _save(fig, out, f"{prefix}_mempath")
+    plt.close(fig)
+
+
 def make_all(runs, summ, out: Path, prefix: str):
     import matplotlib
     matplotlib.use("Agg")
@@ -190,6 +227,12 @@ def make_all(runs, summ, out: Path, prefix: str):
     fig_heatmap(runs, summ, out, prefix)
     fig_per_lr(summ, out, prefix)
     fig_gap(summ, out, prefix)
+    lrs = sorted({float(r["config"]["lr"]) for r in runs})
+    base = min(lrs, key=lambda v: abs(v - summ["baseline_lr"]))
+    fast = max(lrs)
+    if fast != base:   # the fixed rate's peak width and the next width up
+        i = summ["widths"].index(summ["peak_width"])
+        fig_mem_path(runs, out, prefix, widths=tuple(summ["widths"][i:i + 2]), lrs=(base, fast))
 
 
 def main(argv=None):
