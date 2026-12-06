@@ -80,12 +80,14 @@ def fig_main(summ, out, prefix, show_fit=False, size=(5.5, 3.4)):
         a2.plot(w, _arm(summ, key, "train"), ls=ls, marker=m, ms=3, lw=1.2, color=c, zorder=z)
     a1.set_ylabel("test error (clean labels)")
     h, l = a1.get_legend_handles_labels()
-    a1.legend(h, l, loc="upper right")
+    a1.legend(h, l, loc="lower left" if size[0] < 4 else "upper right")
     a1.text(min(crit), a1.get_ylim()[1], " critical region (fixed rate)", va="top", ha="left", fontsize=6.5, color=INK2)
     a2.axhline(0.01, color=INK2, lw=0.6, ls="-.")
     a2.text(w[-1], 0.01, "1%", va="bottom", ha="right", fontsize=6.5, color=INK2)
     a2.set_ylabel("train error\n(noisy labels)")
     _width_axis(a2, w)
+    if size[0] < 4:   # narrow: drop the labels that collide (6 and 10)
+        a2.set_xticks(w, ["" if v in (6, 10) else str(v) for v in w])
     fig.align_ylabels((a1, a2))
     _save(fig, out, f"{prefix}_main")
     plt.close(fig)
@@ -177,18 +179,19 @@ def fig_gap(summ, out, prefix):
         ax.plot(w, g["mean"], ls=ls, marker=m, ms=4, lw=1.5, color=c, label=f"fixed minus {label}")
     ax.axhline(0, color=INK2, lw=0.8)
     ax.set_ylabel("test error gap")
-    ax.legend(loc="upper right")
+    ax.legend(loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=2, frameon=False)
     _width_axis(ax, w)
     _save(fig, out, f"{prefix}_gap")
     plt.close(fig)
 
 
-def fig_mem_path(runs, out, prefix, widths=(8, 10), lrs=(1e-4, 1e-3)):
+def fig_mem_path(runs, out, prefix, widths=(8, 10), lrs=(1e-4, 1e-3), size=(5.5, 2.1), vertical=False):
     """Test error against the share of noisy labels memorized, along training (seed mean at each logged
     epoch), one panel per width. Compares rates at the same degree of interpolation."""
     import matplotlib.pyplot as plt
     styles = {lrs[0]: (BLUE, "o", "-"), lrs[1]: (ORANGE, "s", "--")}
-    fig, axes = plt.subplots(1, len(widths), figsize=(5.5, 2.1), sharey=True)
+    shape = (len(widths), 1) if vertical else (1, len(widths))
+    fig, axes = plt.subplots(*shape, figsize=size, sharex=vertical, sharey=not vertical)
     for ax, w in zip(np.atleast_1d(axes), widths):
         for lr in lrs:
             pts = {}
@@ -204,15 +207,25 @@ def fig_mem_path(runs, out, prefix, widths=(8, 10), lrs=(1e-4, 1e-3)):
             m = np.array([np.mean(pts[e], 0) for e in eps])
             c, mk, ls = styles[lr]
             ax.plot(m[:, 0], m[:, 1], ls=ls, marker=mk, ms=3, lw=1.3, color=c, label=f"lr {lr:g}")
-            for k in (0, -1):
+            for k in ((0, -1) if lr == lrs[0] else (-1,)):   # one start label keeps the corner readable
                 ax.annotate(f"ep {eps[k]}", m[k], textcoords="offset points", xytext=(0, 5), ha="center",
                             fontsize=6, color=INK2)
-        ax.set_title(f"width {w}", color=INK2)
-        ax.set_xlabel("share of noisy labels memorized")
+        ax.set_title(f"width {w}", color=INK2, fontsize=7 if vertical else None, pad=2 if vertical else None)
         ax.set_xlim(0, 1.02)
-    np.atleast_1d(axes)[0].set_ylabel("test error")
-    np.atleast_1d(axes)[0].legend(loc="lower right")
-    fig.tight_layout(w_pad=1.0)
+        if vertical:
+            ax.set_ylabel("test error")
+    axs = np.atleast_1d(axes)
+    for ax in (axs[-1:] if vertical else axs):
+        ax.set_xlabel("share of noisy labels memorized")
+    if not vertical:
+        axs[0].set_ylabel("test error")
+    if vertical:
+        fig.legend(*axs[0].get_legend_handles_labels(), loc="upper center", ncol=2, frameon=False,
+                   bbox_to_anchor=(0.55, 1.0), handlelength=1.8, columnspacing=1.0)
+        fig.tight_layout(h_pad=0.6, rect=(0, 0, 1, 0.94))
+    else:
+        axs[0].legend(loc="lower right")
+        fig.tight_layout(w_pad=1.0)
     _save(fig, out, f"{prefix}_mempath")
     plt.close(fig)
 
@@ -223,7 +236,7 @@ def make_all(runs, summ, out: Path, prefix: str):
     import matplotlib.pyplot as plt
     _style(plt)
     out.mkdir(parents=True, exist_ok=True)
-    fig_main(summ, out, prefix)
+    fig_main(summ, out, prefix, size=(3.3, 2.65))   # sized to sit beside the mempath figure
     fig_heatmap(runs, summ, out, prefix)
     fig_per_lr(summ, out, prefix)
     fig_gap(summ, out, prefix)
@@ -232,7 +245,8 @@ def make_all(runs, summ, out: Path, prefix: str):
     fast = max(lrs)
     if fast != base:   # the fixed rate's peak width and the next width up
         i = summ["widths"].index(summ["peak_width"])
-        fig_mem_path(runs, out, prefix, widths=tuple(summ["widths"][i:i + 2]), lrs=(base, fast))
+        fig_mem_path(runs, out, prefix, widths=tuple(summ["widths"][i:i + 2]), lrs=(base, fast),
+                     size=(2.4, 2.65), vertical=True)
 
 
 def main(argv=None):
