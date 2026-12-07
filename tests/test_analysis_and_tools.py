@@ -173,6 +173,15 @@ def test_mixed_settings_and_duplicates_are_rejected():
         summ(runs + runs[:1])
 
 
+def test_bump_width_and_per_lr_extras():
+    assert analyze.bump_width(np.array([2, 4, 8, 16, 32]), np.array([0.3, 0.2, 0.35, 0.25, 0.2])) == 8
+    moved = [0.30, 0.20, 0.21, 0.22, 0.36, 0.20]
+    s = summ(fake_runs(BASE, moved, tuned_train=[0.3, 0.3, 0.2, 0.1, 0.0, 0.0]))
+    for q in s["per_lr"]:
+        assert q["bump_ci"][0] <= q["bump"] + 1e-9 and "bump_width" in q and "w_star_10" in q
+    assert s["bump_tuned_ci"][0] <= s["bump_tuned_ci"][1]
+
+
 def test_bump_is_region_free():
     assert analyze.bump(np.array([0.3, 0.2, 0.35, 0.25, 0.2])) == pytest.approx(0.15)
     assert analyze.bump(np.array([0.3, 0.25, 0.2, 0.15])) <= 0

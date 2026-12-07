@@ -143,6 +143,12 @@ def bump(curve):
     return float(best)
 
 
+def bump_width(widths, curve):
+    """Width where the region-free bump is largest."""
+    j = max(range(1, len(curve) - 1), key=lambda k: curve[k] - max(np.nanmin(curve[:k]), np.nanmin(curve[k + 1:])))
+    return int(widths[j])
+
+
 def arm_stats(widths, test, train):
     """Per-arm quantities from [W, S] arrays."""
     tm, trm = np.nanmean(test, 1), np.nanmean(train, 1)
@@ -220,6 +226,13 @@ def summarize(runs, baseline_lr, n_boot=2000, rng_seed=0) -> dict:
 
     # Descriptive: every learning rate as its own fixed arm. The paper predicts each rate has a peak
     # that follows its own threshold; the alternative predicts some fitting rate with little or no peak.
+    # Descriptive extras use their own generator so the pre-registered numbers above and below are unchanged.
+    rng2 = np.random.default_rng(rng_seed + 1)
+
+    def bump_ci(test):
+        v = [bump(np.nanmean(test[:, rng2.integers(0, test.shape[1], test.shape[1])], 1)) for _ in range(n_boot)]
+        return [float(np.percentile(v, 2.5)), float(np.percentile(v, 97.5))]
+
     per_lr = []
     for j, lr in enumerate(lrs):
         te, tr = A["test_err"][:, j], A["train_err"][:, j]
@@ -229,7 +242,8 @@ def summarize(runs, baseline_lr, n_boot=2000, rng_seed=0) -> dict:
         hs = np.array(hs)[np.isfinite(hs)]
         per_lr.append({"lr": float(lr), "w_star": st["w_star"], "peak_width": st["peak_width"], "H": st["H"],
                        "H_ci": [float(np.percentile(hs, 2.5)), float(np.percentile(hs, 97.5))] if len(hs) else [float("nan")] * 2,
-                       "bump": st["bump"], "n_diverged": int(diverged[:, j].sum()),
+                       "bump": st["bump"], "bump_ci": bump_ci(te), "bump_width": bump_width(widths, np.nanmean(te, 1)),
+                       "w_star_10": interp_width(widths, np.nanmean(tr, 1), thr=0.10), "n_diverged": int(diverged[:, j].sum()),
                        "test_mean": np.nanmean(te, 1).tolist(), "test_std": np.nanstd(te, 1).tolist(),
                        "train_mean": np.nanmean(tr, 1).tolist(),
                        "memorized_mean": np.nanmean(A["train_noisy_memorized"][:, j], 1).tolist()})
@@ -239,6 +253,12 @@ def summarize(runs, baseline_lr, n_boot=2000, rng_seed=0) -> dict:
         means = np.array([np.nanmean(g[:, rng.integers(0, g.shape[1], g.shape[1])], 1) for _ in range(n_boot)])
         return np.nanmean(g, 1).tolist(), np.percentile(means, 2.5, 0).tolist(), np.percentile(means, 97.5, 0).tolist()
 
+    # Region-free bump of the tuned arm, re-selecting the rate in each resample (own generator).
+    tuned_bumps = []
+    for _ in range(n_boot):
+        ix = rng2.integers(0, len(seeds), len(seeds))
+        sl = select_lr(A["val_err"][:, :, ix], diverged[:, :, ix])
+        tuned_bumps.append(bump(np.nanmean(A["test_err"][W, sl][:, ix], 1)))
     gap_t = gap_ci(A["test_err"][:, jb] - A["test_err"][W, sel])
     gap_f = gap_ci(A["test_err"][:, jb] - A["test_err"][W, self_])
     base_test, tuned_test, fit_test = A["test_err"][:, jb], A["test_err"][W, sel], A["test_err"][W, self_]
@@ -259,6 +279,7 @@ def summarize(runs, baseline_lr, n_boot=2000, rng_seed=0) -> dict:
         "peak_height_baseline": b["H"], "peak_height_baseline_ci": hb_ci,
         "peak_height_tuned": t["H"], "peak_height_tuned_ci": ht_ci,
         "bump_baseline": b["bump"], "bump_tuned": t["bump"],
+        "bump_tuned_ci": [float(np.percentile(tuned_bumps, 2.5)), float(np.percentile(tuned_bumps, 97.5))],
         "shrinkage": s, "shrinkage_ci": s_ci,
         "tuned_train_at_baseline_peak": tuned_train_at_peak,
         "decision": decide(s, s_ci, b["H"], hb_ci[0], b["w_star"], t["w_star"], tuned_train_at_peak, b["peak_width"]),

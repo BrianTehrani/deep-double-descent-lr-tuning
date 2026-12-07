@@ -78,13 +78,13 @@ def fig_main(summ, out, prefix, show_fit=False, size=(5.5, 3.4)):
             a1.fill_between(w, mu - sd, mu + sd, color=c, alpha=0.15, lw=0, zorder=1)
         a1.plot(w, mu, ls=ls, marker=m, ms=4, lw=1.5, color=c, label=label, zorder=z)
         a2.plot(w, _arm(summ, key, "train"), ls=ls, marker=m, ms=3, lw=1.2, color=c, zorder=z)
-    a1.set_ylabel("test error (clean labels)")
+    a1.set_ylabel("test error")
     h, l = a1.get_legend_handles_labels()
     a1.legend(h, l, loc="lower left" if size[0] < 4 else "upper right")
     a1.text(min(crit), a1.get_ylim()[1], " critical region (fixed rate)", va="top", ha="left", fontsize=6.5, color=INK2)
     a2.axhline(0.01, color=INK2, lw=0.6, ls="-.")
     a2.text(w[-1], 0.01, "1%", va="bottom", ha="right", fontsize=6.5, color=INK2)
-    a2.set_ylabel("train error\n(noisy labels)")
+    a2.set_ylabel("train error")
     _width_axis(a2, w)
     if size[0] < 4:   # narrow: drop the labels that collide (6 and 10)
         a2.set_xticks(w, ["" if v in (6, 10) else str(v) for v in w])
@@ -135,35 +135,78 @@ def fig_heatmap(runs, summ, out, prefix):
 
 
 def fig_per_lr(summ, out, prefix):
+    """Each rate used at every width: pre-registered H and the region-free bump (left); where the bump
+    sits against the 1% and 10% train-error thresholds (right)."""
     import matplotlib.pyplot as plt
     p = summ["per_lr"]
     x = np.arange(len(p))
-    labels = [f"{q['lr']:g}" for q in p]
-    fig, (a1, a2) = plt.subplots(1, 2, figsize=(5.5, 2.0))
-    H = np.array([q["H"] for q in p])
-    lo = np.array([q["H_ci"][0] for q in p])
-    hi = np.array([q["H_ci"][1] for q in p])
-    a1.errorbar(x, H, yerr=[H - lo, hi - H], fmt="o", ms=4, color=BLUE, ecolor=BLUE, elinewidth=1, capsize=2)
+    labels = [f"{q['lr']:.0e}".replace("e-0", "e-") for q in p]
+    fig, (a1, a2) = plt.subplots(1, 2, figsize=(5.5, 2.2))
+    for key, ci, label, c, m, dx in (("H", "H_ci", "H (in region)", BLUE, "o", -0.1),
+                                     ("bump", "bump_ci", "bump (no region)", ORANGE, "s", 0.1)):
+        if not all(ci in q for q in p):
+            continue
+        v = np.array([q[key] for q in p])
+        lo, hi = np.array([q[ci][0] for q in p]), np.array([q[ci][1] for q in p])
+        a1.errorbar(x + dx, v, yerr=[v - lo, hi - v], fmt=m, ms=4, color=c, ecolor=c, elinewidth=1, capsize=2,
+                    label=label)
     a1.axhline(0, color=AXIS, lw=0.8)
     a1.set_xticks(x, labels)
     a1.set_xlabel("learning rate (fixed at every width)")
-    a1.set_ylabel("peak height H (95% CI)")
-    ws = [q["w_star"] for q in p]
-    pk = [q["peak_width"] for q in p]
-    a2.plot(x - 0.08, [np.nan if v is None else v for v in ws], "o", ms=4, color=BLUE, label="threshold w*")
-    a2.plot(x + 0.08, pk, "s", ms=4, color=ORANGE, label="peak width")
+    a1.set_ylabel("height (95% CI)")
+    a1.legend(loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=2, frameon=False, columnspacing=1.0)
+    series = [("w_star", "w* (1%)", BLUE, "o", -0.12), ("w_star_10", "10% train err.", AQUA, "^", 0.0),
+              ("bump_width", "bump", ORANGE, "s", 0.12)]
+    for key, label, c, m, dx in series:
+        if all(key in q for q in p):
+            a2.plot(x + dx, [np.nan if q[key] is None else q[key] for q in p], m, ms=4, color=c, label=label)
     a2.set_yscale("log")
     a2.set_yticks(summ["widths"], [str(v) for v in summ["widths"]])
     a2.minorticks_off()
     a2.set_xticks(x, labels)
     a2.set_xlabel("learning rate (fixed at every width)")
     a2.set_ylabel("width k")
-    a2.legend(loc="best")
-    for i, v in enumerate(ws):
-        if v is None:
-            a2.text(i, summ["widths"][-1], "never fits", rotation=90, ha="center", va="top", fontsize=6, color=INK2)
-    fig.tight_layout(w_pad=1.5)
+    a2.legend(loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=3, frameon=False, columnspacing=0.8,
+               handletextpad=0.2)
+    fig.tight_layout(w_pad=2.5)
     _save(fig, out, f"{prefix}_per_lr")
+    plt.close(fig)
+
+
+def fig_long(long_runs, out, prefix, lrs=(1e-4, 1e-3), size=(5.5, 2.6)):
+    """Long-training check: test error (top) and share of noisy labels memorized (bottom) against epoch,
+    one column per width, seed mean with a one-standard-deviation band."""
+    import matplotlib.pyplot as plt
+    widths = sorted({r["config"]["width"] for r in long_runs})
+    styles = {lrs[0]: (BLUE, "o", "-"), lrs[1]: (ORANGE, "s", "--")}
+    fig, axes = plt.subplots(2, len(widths), figsize=size, sharex=True, sharey="row", squeeze=False,
+                             gridspec_kw={"height_ratios": [1.6, 1]})
+    for col, w in enumerate(widths):
+        for lr in lrs:
+            rs = [r for r in long_runs if r["config"]["width"] == w and np.isclose(float(r["config"]["lr"]), lr)]
+            if not rs:
+                continue
+            ep = np.array([h["epoch"] for h in rs[0]["history"]])
+            keep = ep >= 10
+            c, mk, ls = styles[lr]
+            for row, key in ((0, "test_err"), (1, "train_noisy_memorized")):
+                v = np.array([[h[key] for h in r["history"]] for r in rs])[:, keep]
+                mu, sd = v.mean(0), v.std(0)
+                ax = axes[row, col]
+                ax.fill_between(ep[keep], mu - sd, mu + sd, color=c, alpha=0.18, lw=0)
+                ax.plot(ep[keep], mu, ls=ls, marker=mk, ms=2.5, lw=1.3, color=c, label=f"lr {lr:g}")
+        for row in (0, 1):
+            axes[row, col].axvline(500, color=INK2, lw=0.8, ls=":")
+            axes[row, col].set_xscale("log")
+        axes[0, col].set_title(f"width {w}", color=INK2, pad=2)
+        axes[1, col].set_xlabel("epoch")
+    axes[0, 0].set_ylabel("test error")
+    axes[1, 0].set_ylabel("noise memorized")
+    axes[1, 0].set_ylim(0, 1.05)
+    fig.legend(*axes[0, 0].get_legend_handles_labels(), loc="upper center", ncol=2, frameon=False,
+               bbox_to_anchor=(0.5, 1.02))
+    fig.tight_layout(h_pad=0.4, w_pad=0.8, rect=(0, 0, 1, 0.93))
+    _save(fig, out, f"{prefix}_long")
     plt.close(fig)
 
 
@@ -230,13 +273,13 @@ def fig_mem_path(runs, out, prefix, widths=(8, 10), lrs=(1e-4, 1e-3), size=(5.5,
     plt.close(fig)
 
 
-def make_all(runs, summ, out: Path, prefix: str):
+def make_all(runs, summ, out: Path, prefix: str, long_runs=None):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     _style(plt)
     out.mkdir(parents=True, exist_ok=True)
-    fig_main(summ, out, prefix, size=(3.3, 2.65))   # sized to sit beside the mempath figure
+    fig_main(summ, out, prefix, size=(3.3, 2.4))   # sized to sit beside the mempath figure
     fig_heatmap(runs, summ, out, prefix)
     fig_per_lr(summ, out, prefix)
     fig_gap(summ, out, prefix)
@@ -246,7 +289,9 @@ def make_all(runs, summ, out: Path, prefix: str):
     if fast != base:   # the fixed rate's peak width and the next width up
         i = summ["widths"].index(summ["peak_width"])
         fig_mem_path(runs, out, prefix, widths=tuple(summ["widths"][i:i + 2]), lrs=(base, fast),
-                     size=(2.4, 2.65), vertical=True)
+                     size=(2.4, 2.4), vertical=True)
+    if long_runs:
+        fig_long(long_runs, out, prefix)
 
 
 def main(argv=None):
@@ -255,11 +300,13 @@ def main(argv=None):
     ap.add_argument("--baseline-lr", type=float, required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--prefix", required=True)
+    ap.add_argument("--long", help="runs.jsonl of the long-training check (adds the long figure)")
     ap.add_argument("--summary", help="reuse an existing summary.json instead of recomputing")
     a = ap.parse_args(argv)
     runs = analyze.load_runs(a.runs)
     summ = json.loads(Path(a.summary).read_text()) if a.summary else analyze.summarize(runs, a.baseline_lr)
-    make_all(runs, summ, Path(a.out), a.prefix)
+    long_runs = analyze.load_runs([a.long]) if a.long else None
+    make_all(runs, summ, Path(a.out), a.prefix, long_runs)
 
 
 if __name__ == "__main__":
