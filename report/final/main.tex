@@ -2,6 +2,7 @@
 \usepackage[preprint]{neurips_2025}
 \usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
+\renewcommand{\ttdefault}{lmtt}  % scalable typewriter font (the T1 default is a bitmap)
 \usepackage{hyperref}
 \usepackage{url}
 \usepackage{booktabs}
@@ -18,7 +19,10 @@
 
 \title{Does the Double Descent Peak Survive Per-Width Learning-Rate Tuning?}
 
-\author{CSCI 567 Project Team \todo{names}\\University of Southern California}
+\author{%
+  Brian Tehrani \quad Leonard Jia \quad Jayden Soto \quad Daniel Kirov-Tomilov\\
+  University of Southern California\\
+  \texttt{\{brianteh, jialeona, jaydenas, kirovtom\}@usc.edu}}
 
 \begin{document}
 \maketitle
@@ -79,7 +83,7 @@ We study \emph{Deep Double Descent: Where Bigger Models and More Data Hurt} \cit
 
 \paragraph{One change.} We repeat the Fig.~1 setup and change only how the learning rate is set: arm (a) uses the paper's $10^{-4}$ at every width; arm (b) picks, per width, the grid rate with the lowest mean validation error. Within a seed, both arms share data, noisy labels, initial weights, and batch order.
 
-\paragraph{Setup.} Preactivation ResNet18 with width $k$ (standard is $k=64$); CIFAR-10 with 15\% of labels replaced by a random wrong label; crop and flip; Adam, batch 128, no weight decay, bf16; 500 epochs; 10,000 training and 5,000 validation images (same noise) from the training set; the clean test set for evaluation only. Ten widths from 2 to 64, five rates from $10^{-5}$ to $10^{-3}$, and 5 seeds give 250 runs (Appendix~A); each logs errors at 25 log-spaced epochs.
+\paragraph{Setup.} Preactivation ResNet18 with width $k$ (standard is $k=64$); CIFAR-10 with 15\% of labels replaced by a random wrong label; crop and flip; Adam, batch 128, no weight decay, bf16; 500 epochs; 10,000 training and 5,000 validation images (same noise) from the training set; the clean test set for evaluation only. Ten widths from 2 to 64, five rates from $10^{-5}$ to $10^{-3}$, and 5 seeds give 250 runs (Appendix~A); each logs errors at 23 log-spaced epochs.
 
 \paragraph{Decision rule (fixed before any data).} For each arm, $w^*$ is the first width where mean training error is at most 1\%. The critical region runs from the lowest-error width below $w^*$ (the valley) to $2w^*$. Peak height $H$ is the largest mean test error in the region minus the higher of the valley error and the error at the largest width, so a curve with no bump scores zero. \emph{Guard:} the alternative can be supported only if the tuned arm's train error at the fixed arm's peak width is at most 1\%; otherwise tuning may win by not fitting the noise. Shrinkage is $S = 1 - H_{\text{tuned}}/H_{\text{fixed}}$, with a 95\% interval from a paired bootstrap over seeds that redoes the learning-rate choice in every resample. Values of $S$ between 20\% and 50\% are inconclusive (Table~\ref{tab:pred}); a verdict is firm only if the whole interval lies in one band.
 
@@ -143,7 +147,7 @@ Tuned among fitting rates & 16 & 8 & 0.030 (0.000, 0.041) & 0.030 & 0.087 \\
 
 \paragraph{Longer training.} To test the guard's concern that tuning wins by fitting less noise, we added (after the first three seeds) 1,500-epoch runs of both rates at $k=8$ to 12, seeds 0 to 2 (Appendix~\ref{app:extra}). At $k=8$ the fixed rate goes from 77\% to 97\% of noisy labels memorized with test error flat (0.439 to 0.432). The faster rate reaches 0.9\% train error there, inside the guard, and is 0.083 to 0.115 lower in every seed and width: its edge does not come from fitting less (not a pre-registered test).
 
-\paragraph{Descriptive evidence for the alternative.} \emph{The gap is largest at the critical widths:} fixed minus tuned test error is 0.037 at $k=4$ and 0.042 at $k=64$, but 0.084 to 0.103 at $k=8$ to 16 (Table~\ref{tab:pred}, row 2), though also 0.081 at $k=2$. \emph{At matched memorization the larger rate is better} (Fig.~\ref{fig:main}, right): both rates get worse as they memorize, but $10^{-3}$ is at least 0.07 lower throughout.
+\paragraph{Descriptive evidence for the alternative.} \emph{The gap is largest at the critical widths:} fixed minus tuned test error is 0.037 at $k=4$ and 0.042 at $k=64$, but 0.084 to 0.103 at $k=8$ to 16 (Table~\ref{tab:pred}, row 2), though also 0.081 at $k=2$. \emph{At matched memorization the larger rate is better} (Fig.~\ref{fig:main}, right): both rates get worse as they memorize, but $10^{-3}$ is 0.06 to 0.15 lower throughout.
 
 \paragraph{Descriptive evidence for the paper.} Used at every width, each rate has its bump at or next to the first width where its train error drops below 10\% ($k=32$, 12, 8, 6, 6 from $10^{-5}$ to $10^{-3}$), so the peak follows the threshold. The four slower rates have bumps of similar height (0.027 to 0.032; for $3{\times}10^{-4}$ it lies below the critical region, so $H=0$). Only $10^{-3}$, the rate validation picks, nearly removes it (0.005, CI $-0.007$ to 0.020), and its threshold falls where our grid is coarse (Appendix~\ref{app:extra}).
 
@@ -187,7 +191,7 @@ Runs & 250 & 375 \\
 \bottomrule
 \end{tabular}
 \end{center}
-For a given seed, the data subset, noisy labels, initial weights, and batch order are the same in every learning-rate arm. The long-training check uses the same setup with 1,500 epochs, widths 8, 10, and 12, rates $10^{-4}$ and $10^{-3}$, and seeds 0 to 2 (18 runs, 30 log-spaced evaluations). Thresholds: interpolation means seed-mean train error at most 1\%; bootstrap uses 2,000 paired resamples over seeds.
+For a given seed, the data subset, noisy labels, initial weights, and batch order are the same in every learning-rate arm. The long-training check uses the same setup with 1,500 epochs, widths 8, 10, and 12, rates $10^{-4}$ and $10^{-3}$, and seeds 0 to 2 (18 runs, 28 log-spaced evaluations). Thresholds: interpolation means seed-mean train error at most 1\%; bootstrap uses 2,000 paired resamples over seeds.
 
 \section{Additional CIFAR-10 results}
 \label{app:extra}
