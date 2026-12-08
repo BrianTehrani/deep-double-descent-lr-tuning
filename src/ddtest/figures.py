@@ -62,7 +62,8 @@ def _arm(summ, key, field):
     return np.array(summ[names[key][field]])
 
 
-def fig_main(summ, out, prefix, show_fit=False, size=(5.5, 3.4)):
+def fig_main(summ, out, prefix, show_fit=False, size=(5.5, 3.4), ticks=None, crit_label="critical region (fixed rate)",
+             arm_labels=None):
     """Fixed vs tuned arm. The secondary arm is off by default: where no rate fits it repeats the fixed
     rate and then jumps, which reads as a result; its numbers go in the table instead."""
     import matplotlib.pyplot as plt
@@ -76,17 +77,20 @@ def fig_main(summ, out, prefix, show_fit=False, size=(5.5, 3.4)):
         mu, sd = _arm(summ, key, "mean"), _arm(summ, key, "std")
         if key != "fit":   # the fit arm equals one of the others where it falls back; its band adds clutter
             a1.fill_between(w, mu - sd, mu + sd, color=c, alpha=0.15, lw=0, zorder=1)
+        label = (arm_labels or {}).get(key, label)
         a1.plot(w, mu, ls=ls, marker=m, ms=4, lw=1.5, color=c, label=label, zorder=z)
         a2.plot(w, _arm(summ, key, "train"), ls=ls, marker=m, ms=3, lw=1.2, color=c, zorder=z)
     a1.set_ylabel("test error")
     h, l = a1.get_legend_handles_labels()
     a1.legend(h, l, loc="lower left" if size[0] < 4 else "upper right")
-    a1.text(min(crit), a1.get_ylim()[1], " critical region (fixed rate)", va="top", ha="left", fontsize=6.5, color=INK2)
+    a1.text(min(crit), a1.get_ylim()[1], " " + crit_label, va="top", ha="left", fontsize=6.5, color=INK2)
     a2.axhline(0.01, color=INK2, lw=0.6, ls="-.")
     a2.text(w[-1], 0.01, "1%", va="bottom", ha="right", fontsize=6.5, color=INK2)
     a2.set_ylabel("train error")
     _width_axis(a2, w)
-    if size[0] < 4:   # narrow: drop the labels that collide (6 and 10)
+    if ticks is not None:   # long width ranges: label a subset
+        a2.set_xticks(ticks, [str(v) for v in ticks])
+    elif size[0] < 4:   # narrow: drop the labels that collide (6 and 10)
         a2.set_xticks(w, ["" if v in (6, 10) else str(v) for v in w])
     fig.align_ylabels((a1, a2))
     _save(fig, out, f"{prefix}_main")
