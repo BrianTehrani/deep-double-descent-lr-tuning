@@ -29,7 +29,7 @@
 \maketitle
 
 \begin{abstract}
-Nakkiran et al.\ report that test error peaks when a network is just able to fit its training labels, and attribute the peak to this interpolation threshold. Every model size in their experiments uses one learning rate. We test whether that shared rate causes much of the peak by repeating their noisy CIFAR-10 ResNet18 width sweep with the rate chosen per width on a validation split (250 runs, 5 seeds). At the paper's rate we find a peak of 0.03 in test error, and tuning removes it, but our pre-registered rule cannot decide: the fixed-rate peak is not reliably above zero, and the tuned models do not fit the noise at the peak width. Descriptively, the tuned rate stays about 0.1 better even when longer training lets both rates fit the noise, but each rate's bump sits at its own threshold, as the paper predicts.
+Nakkiran et al.\ report that test error peaks when a network is just able to fit its training labels, and attribute the peak to this interpolation threshold. Every model size in their experiments uses one learning rate. We test whether that shared rate causes much of the peak by repeating their noisy CIFAR-10 ResNet18 width sweep with the rate chosen per width on a validation split (250 runs, 5 seeds). At the paper's rate we find a peak of 0.03 in test error, and tuning roughly halves it (0.014 on a denser grid), but our pre-registered rule cannot decide: the fixed-rate peak is not reliably above zero, and the tuned models do not fit the noise at the peak width. Descriptively, the tuned rate stays about 0.1 better even when longer training lets both rates fit the noise, but each rate's bump sits at its own threshold, as the paper predicts.
 \end{abstract}
 
 % ------------------------------------------------------------------
@@ -146,13 +146,13 @@ Tuned among fitting rates & 16 & 8 & 0.030 (0.000, 0.041) & 0.030 & 0.087 \\
 
 \paragraph{Reproduction.} At the paper's rate, test error falls to 0.407 at $k=4$, rises to 0.437 at $k=8$, and falls to 0.298 at $k=64$ (Fig.~\ref{fig:main}). The peak is smaller than the paper's (0.03 against about 0.07) and sits at $k=8$, where the fixed arm still has 8.7\% train error, below our 1\% threshold ($k=16$) but at the paper's EMC cutoff of 10\%.
 
-\paragraph{Pre-registered verdict: the test cannot discriminate.} The rule first asks for a clear peak in the fixed arm, and the interval for its $H$ reaches zero (Table~\ref{tab:results}): in 5\% of resamples the lowest point below $w^*$ falls at $k=12$, past the bump, so the region misses it. The region-free bump stays clear (0.030, CI 0.021 to 0.041). Had the rule gone on, tuning removes the peak ($S=100\%$) but fails the guard, with 3.1\% train error at $k=8$. The secondary arm keeps the fixed rate across the peak (nothing fits below $k=16$).
+\paragraph{Pre-registered verdict: the test cannot discriminate.} The rule first asks for a clear peak in the fixed arm, and the interval for its $H$ reaches zero (Table~\ref{tab:results}): in 5\% of resamples the lowest point below $w^*$ falls at $k=12$, so the region misses the bump. The region-free bump stays clear (0.030, CI 0.021 to 0.041). Had the rule gone on, tuning removes the peak ($S=100\%$) but fails the guard, with 3.1\% train error at $k=8$. The secondary arm keeps the fixed rate, as nothing fits below $k=16$.
 
 \paragraph{Longer training.} To test whether tuning wins by fitting less noise, we added (after the first three seeds) 1,500-epoch runs of both rates at $k=8$ to 12, seeds 0 to 2 (Appendix~\ref{app:extra}). At $k=8$ the fixed rate goes from 77\% to 97\% of noisy labels memorized with test error flat (0.439 to 0.432). The faster rate reaches 0.9\% train error there, inside the guard, and is 0.083 to 0.115 lower in every seed and width: its edge does not come from fitting less (not a pre-registered test).
 
 \paragraph{Descriptive evidence for the alternative.} \emph{The gap is largest at the critical widths:} fixed minus tuned test error is 0.037 at $k=4$ and 0.042 at $k=64$, but 0.084 to 0.103 at $k=8$ to 16, though also 0.081 at $k=2$. \emph{At matched memorization the larger rate is better} (Fig.~\ref{fig:main}, right): $10^{-3}$ is 0.06 to 0.15 lower throughout.
 
-\paragraph{Descriptive evidence for the paper.} Used at every width, each rate has its bump at or next to the first width where its train error drops below 10\% ($k=32$, 12, 8, 6, 6 from $10^{-5}$ to $10^{-3}$), so the peak follows the threshold. The four slower rates have bumps of similar height (0.027 to 0.032), though the region misses the one at $3{\times}10^{-4}$ (Fig.~\ref{fig:perlr}). Only $10^{-3}$, the rate validation picks, nearly removes it (0.005, CI $-0.007$ to 0.020), and its threshold falls where our grid is coarse (Appendix~\ref{app:extra}).
+\paragraph{Descriptive evidence for the paper.} Used at every width, each rate has its bump at or next to the first width where its train error drops below 10\% ($k=32$, 12, 8, 6, 6 from $10^{-5}$ to $10^{-3}$), so the peak follows the threshold. The four slower rates have bumps of similar height (0.027 to 0.032), though the region misses the one at $3{\times}10^{-4}$ (Fig.~\ref{fig:perlr}). At $10^{-3}$, the rate validation picks, it looked gone (0.005), but 30 later runs at widths 3, 5, 7 find it at $k=5$: 0.014 (CI 0.006 to 0.025), 55\% below the fixed rate's (paired CI 32 to 76\%; Fig.~\ref{fig:fill}).
 
 \paragraph{Which hypothesis the results favor.} Neither, firmly. The pre-registered test is inconclusive; descriptively, the results favor the alternative on the peak's height and the paper on its location, in one optimizer and one reduced setting.
 
@@ -160,9 +160,9 @@ Tuned among fitting rates & 16 & 8 & 0.030 (0.000, 0.041) & 0.030 & 0.087 \\
 \section{Discussion and limitations}
 \label{sec:discussion}
 
-\paragraph{What we conclude.} The threshold sets \emph{where} a peak can appear: every rate's bump sits at its own 10\% threshold. A well-tuned rate can make the peak small, and its edge survives when both rates fit the noise, but only the fastest rate did; we cannot show that the paper's peak is a tuning artifact.
+\paragraph{What we conclude.} The threshold sets \emph{where} a peak can appear: every rate's bump sits at its own 10\% threshold. A well-tuned rate halves the peak, and its edge survives when both rates fit the noise, but the peak does not vanish; we cannot show that the paper's peak is a tuning artifact.
 
-\paragraph{What is still uncertain.} Our runs are smaller than the paper's, and our peak is less than half as tall. At $10^{-3}$ the threshold falls between widths 4 and 6, where a narrow peak could hide. The valley moves between seeds, which put the fixed arm's interval at zero. We tune only Adam's learning rate. With more compute: full size, widths between 2 and 8, weight decay tuning, and SGD.
+\paragraph{What is still uncertain.} Our runs are smaller than the paper's, and so is our peak. The halved bump is from post hoc runs. The valley moves between seeds, which put the fixed arm's interval at zero. We tune only Adam's learning rate. With more compute: full size, weight decay tuning, and SGD.
 
 \paragraph{What we learned.} A broad claim is only as strong as the knobs actually turned. The paper never varies the per-width rate, and the details that matter most for us (the fixed recipe in App.~B.2, the instabilities in Fig.~22) appear only in its appendix. Our own rule, too, assumed where the peak and the valley would be.
 
@@ -196,7 +196,7 @@ Runs & 250 & 375 \\
 \bottomrule
 \end{tabular}
 \end{center}
-For a given seed, the data subset, noisy labels, initial weights, and batch order are the same in every learning-rate arm. The long-training check uses the same setup with 1,500 epochs, widths 8, 10, and 12, rates $10^{-4}$ and $10^{-3}$, and seeds 0 to 2 (18 runs, 28 log-spaced evaluations). Thresholds: interpolation means seed-mean train error at most 1\%; bootstrap uses 2,000 paired resamples over seeds.
+For a given seed, the data subset, noisy labels, initial weights, and batch order are the same in every learning-rate arm. The long-training check uses the same setup with 1,500 epochs, widths 8, 10, and 12, rates $10^{-4}$ and $10^{-3}$, and seeds 0 to 2 (18 runs, 28 log-spaced evaluations). The follow-up adds widths 3, 5, and 7 at rates $10^{-4}$ and $10^{-3}$, seeds 0 to 4 (30 runs, 25 evaluations each), plus 4 hardware-check runs. Thresholds: interpolation means seed-mean train error at most 1\%; bootstrap uses 2,000 paired resamples over seeds.
 
 \section{Additional CIFAR-10 results}
 \label{app:extra}
@@ -211,7 +211,7 @@ For a given seed, the data subset, noisy labels, initial weights, and batch orde
 \begin{figure}[H]
 \centering
 \includegraphics[width=0.8\linewidth]{figures/cifar_per_lr.pdf}
-\caption{\textbf{Every rate's bump follows its own 10\% threshold; only $10^{-3}$ nearly removes it.} Each rate used at every width. Left: peak height $H$ inside the pre-registered critical region and the region-free bump, with 95\% bootstrap intervals. Right: the 1\% threshold $w^*$, the first width with train error at most 10\%, and where the bump sits. For $3{\times}10^{-4}$ the bump lies below the critical region, so $H$ is zero.}
+\caption{\textbf{Every rate's bump follows its own 10\% threshold; $10^{-3}$ has the smallest.} Each rate used at every width (main grid; Fig.~\ref{fig:fill} adds widths 3, 5, and 7). Left: peak height $H$ inside the pre-registered critical region and the region-free bump, with 95\% bootstrap intervals. Right: the 1\% threshold $w^*$, the first width with train error at most 10\%, and where the bump sits. For $3{\times}10^{-4}$ the bump lies below the critical region, so $H$ is zero.}
 \label{fig:perlr}
 \end{figure}
 
@@ -227,6 +227,15 @@ For a given seed, the data subset, noisy labels, initial weights, and batch orde
 \includegraphics[width=0.8\linewidth]{figures/cifar_long.pdf}
 \caption{\textbf{With three times the training, both rates fit the noise and the gap stays near 0.1.} Long-training check (1,500 epochs, seeds 0 to 2). Test error (top) and share of noisy labels memorized (bottom) by epoch, seed mean with a one-standard-deviation band; the dotted line marks the main grid's 500 epochs. After epoch 500 the fixed rate's test error levels off.}
 \label{fig:long}
+\end{figure}
+
+\textbf{Follow-up at widths 3, 5, and 7 (not pre-registered).} The main grid jumps from 4 to 6 to 8, where $10^{-3}$ crosses its 10\% threshold, so a narrow bump there could be missed. After the 5-seed analysis we ran both rates at widths 3, 5, and 7 with the main setup and seeds 0 to 4 (30 runs on the laptop GPU). Validation still picks $10^{-3}$ at every width. The fixed rate's bump does not change (0.030 at $k=8$, CI 0.022 to 0.041), and its error rises steadily from $k=4$ to 8. At $10^{-3}$ a bump appears at $k=5$: 0.014 (CI 0.006 to 0.025), where train error is still 14.5\%. With seeds resampled jointly for both rates, tuning shrinks the bump by 0.016 (CI 0.010 to 0.024), or 55\% (CI 32\% to 76\%). In the pre-registered region (from the valley below $w^*=16$) the $10^{-3}$ bump is not counted, so $H$ stays zero for that rate. To check that laptop and A100 runs agree, we reran widths 4 and 6 for both rates with seed 0; test error differs by 0.002 to 0.011, within about one seed standard deviation (0.007 to 0.015).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\linewidth]{figures/cifar_fill.pdf}
+\caption{\textbf{On a denser grid, tuning halves the bump and moves it to the tuned rate's own threshold.} Test error (top) and train error (bottom) against width for the paper's rate and the rate validation picks, seed mean over 5 seeds with a one-standard-deviation band. Circled points are the added widths 3, 5, and 7; dotted lines mark where each rate first reaches 10\% train error. The $10^{-3}$ bump (0.014, at $k=5$) is about half the fixed rate's (0.030, at $k=8$).}
+\label{fig:fill}
 \end{figure}
 
 \section{Toy experiment: MLP on MNIST}
@@ -256,7 +265,7 @@ An earlier version of the secondary arm reused the main selection at widths wher
 \paragraph{Work supporting the paper's view.} Double descent was proposed with the peak at the interpolation threshold \citep{belkin2019reconciling} and is derived exactly for ridgeless least squares and random features \citep{hastie2022surprises, mei2022generalization}. Physics-style analyses place the peak at the jamming transition where a network becomes able to fit its data \citep{spigler2019jamming, geiger2020scaling}, and dynamics analyses find overtraining worst when parameters match samples \citep{advani2020high}. With a fixed L2 strength, the peak fades on MNIST but not for ResNet-18 on CIFAR \citep{quetu2023dodging}.
 
 \section{Compute and failed attempts}
-All cloud runs used one NVIDIA A100 slice (Jetstream2 flavor g3.medium, 16 credits per hour); the toy experiment and code testing ran on a laptop GPU (RTX 2000 Ada, 8 GB).
+All cloud runs used one NVIDIA A100 slice (Jetstream2 flavor g3.medium, 16 credits per hour); the toy experiment, the width 3, 5, 7 follow-up, and code testing ran on a laptop GPU (RTX 2000 Ada, 8 GB).
 
 \begin{center}
 \small
@@ -270,7 +279,9 @@ Grid batch 1 (seeds 0 to 2, 150 runs) & 116.0 & 1{,}856 \\
 \quad of which useful (about 13 h of training) & & about 205 \\
 Grid batch 2 (seeds 3 and 4, 100 runs) and long-training check (18 runs) & 12.56 & 201 \\
 \midrule
-Total & 129.0 & 2{,}065 \\
+Total (cloud) & 129.0 & 2{,}065 \\
+\midrule
+Laptop follow-up, widths 3, 5, 7 and hardware check (34 runs) & 4.2 & 0 \\
 \bottomrule
 \end{tabular}
 \end{center}
