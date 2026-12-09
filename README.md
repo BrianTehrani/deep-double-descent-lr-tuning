@@ -9,9 +9,11 @@ learning rate. We repeat the paper's ResNet18 width sweep on CIFAR-10 with 15% l
 compare that fixed rate with a rate chosen separately for each width on a validation split. The
 decision rule was fixed before any data was collected.
 
-**Result in short:** at the paper's rate we find a peak of 0.03 in test error, and tuning removes
-it, but our pre-registered rule cannot decide between the two explanations. The descriptive results
-point both ways. Details are in the report (`report/final/main.tex`).
+**Result in short:** at the paper's rate we find a peak of 0.03 in test error, and tuning the rate
+per width roughly halves it (to 0.014, at the tuned rate's own threshold), but our pre-registered
+rule cannot decide between the two explanations. The descriptive results point both ways.
+
+**Report:** [`report/final_report.pdf`](report/final_report.pdf) (LaTeX source in `report/final/`).
 
 Team: Brian Tehrani, Leonard Jia, Jayden Soto, Daniel Kirov-Tomilov.
 
@@ -23,7 +25,8 @@ Team: Brian Tehrani, Leonard Jia, Jayden Soto, Daniel Kirov-Tomilov.
 | `tests/` | Unit tests, including the decision rule on synthetic curves |
 | `scripts/` | Cloud helper for Jetstream2 (`cloud.py`), the batch scripts we ran, and `make_report_data.sh` |
 | `results/` | Raw results, one JSON line per training run with its full error history |
-| `report/final/` | The LaTeX report (NeurIPS 2025 style) |
+| `report/final_report.pdf` | The final report |
+| `report/final/` | The report's LaTeX source (NeurIPS 2025 style) and figures |
 | `PLAN.md` | The test plan and decision rule, written before the main grid ran |
 
 ## Reproduce
@@ -58,7 +61,9 @@ Finished runs are skipped, so an interrupted sweep can be restarted with the sam
 bash scripts/make_report_data.sh
 ```
 
-This writes `results/cifar10_resnet18/analysis/summary.json` and the report figures. Then build the
+This writes `results/cifar10_resnet18/analysis/summary.json` (planned grid),
+`results/cifar10_resnet18/analysis_with_fill/summary.json` (with the follow-up widths; used in the
+report), `results/cifar10_resnet18_fill/summary.json`, and the report figures. Then build the
 report from `report/final/` with `pdflatex main`, `bibtex main`, and `pdflatex main` twice.
 
 ## Compute
