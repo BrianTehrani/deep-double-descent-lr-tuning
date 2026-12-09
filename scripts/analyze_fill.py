@@ -45,42 +45,29 @@ def curves(t, seeds, key):
     return np.array(widths), np.array([[t[w][s][key] for s in seeds] for w in widths])
 
 
-def bump_stats(widths, te, rng):
-    m = te.mean(1)
-    b = analyze.bump(m)
-    bw = analyze.bump_width(widths, m)
-    boots = [analyze.bump(te[:, rng.integers(0, te.shape[1], te.shape[1])].mean(1)) for _ in range(N_BOOT)]
-    return b, bw, [float(np.percentile(boots, 2.5)), float(np.percentile(boots, 97.5))]
-
-
 def main():
     main_runs, fill_runs, hw_runs = load(MAIN), load(FILL), load(HW)
     rng = np.random.default_rng(7)
     seeds = sorted({r["config"]["seed"] for r in fill_runs}) or [0]
     out = {"n_fill_runs": len(fill_runs), "n_hw_runs": len(hw_runs), "seeds": seeds, "per_lr": {}}
     dense = {}
+    # Bump, H and their intervals come from the same summarize() call as the report's main analysis,
+    # so every number quoted for the merged grid has one source.
+    summ = analyze.summarize(main_runs + fill_runs, LRS[0])
     for lr in LRS:
         t = table(main_runs + fill_runs, lr)
         widths, te = curves(t, seeds, "test_err")
         _, tr = curves(t, seeds, "train_err")
         _, mem = curves(t, seeds, "train_noisy_memorized")
-        b, bw, bci = bump_stats(widths, te, rng)
+        p = next(q for q in summ["per_lr"] if np.isclose(q["lr"], lr))
+        assert p["widths"] == widths.tolist()
         tm, trm = te.mean(1), tr.mean(1)
-        w10 = analyze.interp_width(widths, trm, thr=0.10)
-        w1 = analyze.interp_width(widths, trm)
-        H = analyze.peak_height(tm, analyze.critical_mask(widths, w1, tm)) if w1 else float("nan")
-        Hb = []
-        for _ in range(N_BOOT):
-            ix = rng.integers(0, te.shape[1], te.shape[1])
-            tmb, trb = te[:, ix].mean(1), tr[:, ix].mean(1)
-            w1b = analyze.interp_width(widths, trb)
-            Hb.append(analyze.peak_height(tmb, analyze.critical_mask(widths, w1b, tmb)) if w1b else np.nan)
-        Hb = np.array(Hb)[np.isfinite(Hb)]
+        w1 = p["w_star"]
         out["per_lr"][f"{lr:g}"] = {
             "widths": widths.tolist(), "test_mean": tm.tolist(), "test_std": te.std(1).tolist(),
             "train_mean": trm.tolist(), "memorized_mean": mem.mean(1).tolist(),
-            "bump": b, "bump_width": bw, "bump_ci": bci, "w_star": w1, "w_star_10": w10,
-            "H_dense": H, "H_dense_ci": [float(np.percentile(Hb, 2.5)), float(np.percentile(Hb, 97.5))] if len(Hb) else None,
+            "bump": p["bump"], "bump_width": p["bump_width"], "bump_ci": p["bump_ci"], "w_star": w1,
+            "w_star_10": p["w_star_10"], "H_dense": p["H"], "H_dense_ci": p["H_ci"],
             "valley_per_seed": [int(widths[np.argmin(np.where(widths < (w1 or 1e9), te[:, k], np.inf))]) for k in range(te.shape[1])],
         }
         dense[lr] = (widths, te, tr)

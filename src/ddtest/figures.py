@@ -90,8 +90,8 @@ def fig_main(summ, out, prefix, show_fit=False, size=(5.5, 3.4), ticks=None, cri
     _width_axis(a2, w)
     if ticks is not None:   # long width ranges: label a subset
         a2.set_xticks(ticks, [str(v) for v in ticks])
-    elif size[0] < 4:   # narrow: drop the labels that collide (6 and 10)
-        a2.set_xticks(w, ["" if v in (6, 10) else str(v) for v in w])
+    elif size[0] < 4:   # narrow: drop the labels that collide (3, 5, 6, 7, 10)
+        a2.set_xticks(w, ["" if v in (3, 5, 6, 7, 10) else str(v) for v in w])
     fig.align_ylabels((a1, a2))
     _save(fig, out, f"{prefix}_main")
     plt.close(fig)
@@ -111,6 +111,10 @@ def fig_heatmap(runs, summ, out, prefix):
     vmin, vmax = np.nanmin(te), np.nanmax(te)
     for i in range(len(widths)):
         for j in range(len(lrs)):
+            if not np.isfinite(te[i, j]):   # not run (follow-up widths cover only some rates)
+                ax.add_patch(plt.Rectangle((i - 0.5, j - 0.5), 1, 1, fc="#f4f4f4", ec="none", hatch="////",
+                                           lw=0))
+                continue
             dark = (te[i, j] - vmin) / max(vmax - vmin, 1e-9) > 0.55
             ax.text(i, j, f"{te[i, j]:.2f}", ha="center", va="center", fontsize=6,
                     color="white" if dark else INK, fontweight="bold" if tr[i, j] <= 0.01 else "normal")
@@ -165,7 +169,8 @@ def fig_per_lr(summ, out, prefix):
         if all(key in q for q in p):
             a2.plot(x + dx, [np.nan if q[key] is None else q[key] for q in p], m, ms=4, color=c, label=label)
     a2.set_yscale("log")
-    a2.set_yticks(summ["widths"], [str(v) for v in summ["widths"]])
+    yt = [v for v in summ["widths"] if v not in summ.get("partial_widths", [])]   # keep labels readable
+    a2.set_yticks(yt, [str(v) for v in yt])
     a2.minorticks_off()
     a2.set_xticks(x, labels)
     a2.set_xlabel("learning rate (fixed at every width)")

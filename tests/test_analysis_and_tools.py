@@ -163,6 +163,21 @@ def test_incomplete_seed_is_dropped_for_pairing():
     assert s["seeds"] == [0, 1] and s["dropped_seeds"] == [2]
 
 
+def test_cell_never_run_keeps_seeds_and_is_never_selected():
+    # A follow-up width run at only some rates: the missing cell is absent for every seed.
+    tuned = [0.30, 0.20, 0.21, 0.21, 0.20, 0.19]
+    s = summ(fake_runs(BASE, tuned, drop={(8, 3e-3, k) for k in (0, 1, 2)}))
+    assert s["seeds"] == [0, 1, 2] and s["dropped_seeds"] == [] and s["partial_widths"] == [8]
+    assert s["selected_lr"][WIDTHS.index(8)] == 1e-3
+    q = next(p for p in s["per_lr"] if p["lr"] == 3e-3)
+    assert 8 not in q["widths"] and len(q["test_mean"]) == len(WIDTHS) - 1
+    full = summ(fake_runs(BASE, tuned))
+    # (fake_runs draws noise in order, so dropping cells shifts later noise slightly)
+    assert full["partial_widths"] == [] and full["peak_height_baseline"] == pytest.approx(s["peak_height_baseline"], abs=0.01)
+    with pytest.raises(ValueError, match="baseline lr"):
+        summ(fake_runs(BASE, tuned, drop={(8, 1e-3, k) for k in (0, 1, 2)}))
+
+
 def test_mixed_settings_and_duplicates_are_rejected():
     runs = fake_runs(BASE, BASE)
     runs[0]["config"]["epochs"] = 20

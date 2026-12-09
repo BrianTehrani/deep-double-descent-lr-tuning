@@ -5,11 +5,15 @@ cd "$(dirname "$0")/.."
 . .venv/bin/activate
 export PYTHONPATH=src
 RUNS=results/cifar10_resnet18/runs.jsonl
-OUT=results/cifar10_resnet18/analysis
-echo "runs: $(wc -l < "$RUNS")"
+FILL=results/cifar10_resnet18_fill/runs.jsonl     # follow-up widths 3, 5, 7 (rates 1e-4 and 1e-3 only)
+OUT=results/cifar10_resnet18/analysis             # planned grid only (pre-registered)
+OUTF=results/cifar10_resnet18/analysis_with_fill  # planned grid plus follow-up: the report's figures and table
+echo "runs: $(wc -l < "$RUNS") main, $(wc -l < "$FILL") follow-up"
 python -W ignore -m ddtest.analyze "$RUNS" --baseline-lr 1e-4 --out "$OUT"
-python -W ignore -m ddtest.figures "$RUNS" --baseline-lr 1e-4 --summary "$OUT/summary.json" \
+python -W ignore -m ddtest.analyze "$RUNS" "$FILL" --baseline-lr 1e-4 --out "$OUTF"
+python -W ignore -m ddtest.figures "$RUNS" "$FILL" --baseline-lr 1e-4 --summary "$OUTF/summary.json" \
   --out report/final/figures --prefix cifar --long results/cifar10_resnet18_long/runs.jsonl
+python -W ignore scripts/analyze_fill.py
 cp "$OUT/fig3_epochwise_heatmap.png" report/final/figures/cifar_epochwise.png
 cp "$OUT/fig5_memorization.png" report/final/figures/cifar_memorization.png
 # toy experiment figure (appendix), in the same style as the main figure

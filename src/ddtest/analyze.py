@@ -187,8 +187,13 @@ def summarize(runs, baseline_lr, n_boot=2000, rng_seed=0) -> dict:
     if not np.isclose(lrs[jb], baseline_lr):
         raise ValueError(f"baseline lr {baseline_lr} not in sweep lrs {lrs.tolist()}")
 
-    # Pairing: keep only seeds that have every (width, lr) cell, so both arms average the same seeds.
-    complete = present.all(axis=(0, 1))
+    # Pairing: keep only seeds that have every (width, lr) cell that was run at all, so both arms average
+    # the same seeds. A cell nobody ran (e.g. a follow-up width run at only some rates) stays NaN and is
+    # never selected; the baseline rate must be present at every width.
+    ran = present.any(axis=2)
+    if not ran[:, jb].all():
+        raise ValueError(f"baseline lr {baseline_lr} missing at widths {widths[~ran[:, jb]].tolist()}")
+    complete = (present | ~ran[:, :, None]).all(axis=(0, 1))
     if not complete.any():
         raise ValueError("no seed has a complete grid")
     dropped = seeds[~complete].tolist()
@@ -235,18 +240,20 @@ def summarize(runs, baseline_lr, n_boot=2000, rng_seed=0) -> dict:
 
     per_lr = []
     for j, lr in enumerate(lrs):
-        te, tr = A["test_err"][:, j], A["train_err"][:, j]
-        st = arm_stats(widths, te, tr)
-        hs = [arm_stats(widths, te[:, ix], tr[:, ix])["H"]
+        ok = ran[:, j]   # this rate's own widths
+        wj, te, tr = widths[ok], A["test_err"][ok, j], A["train_err"][ok, j]
+        st = arm_stats(wj, te, tr)
+        hs = [arm_stats(wj, te[:, ix], tr[:, ix])["H"]
               for ix in (rng.integers(0, len(seeds), len(seeds)) for _ in range(n_boot))]
         hs = np.array(hs)[np.isfinite(hs)]
-        per_lr.append({"lr": float(lr), "w_star": st["w_star"], "peak_width": st["peak_width"], "H": st["H"],
+        per_lr.append({"lr": float(lr), "widths": wj.tolist(), "w_star": st["w_star"], "peak_width": st["peak_width"],
+                       "H": st["H"],
                        "H_ci": [float(np.percentile(hs, 2.5)), float(np.percentile(hs, 97.5))] if len(hs) else [float("nan")] * 2,
-                       "bump": st["bump"], "bump_ci": bump_ci(te), "bump_width": bump_width(widths, np.nanmean(te, 1)),
-                       "w_star_10": interp_width(widths, np.nanmean(tr, 1), thr=0.10), "n_diverged": int(diverged[:, j].sum()),
+                       "bump": st["bump"], "bump_ci": bump_ci(te), "bump_width": bump_width(wj, np.nanmean(te, 1)),
+                       "w_star_10": interp_width(wj, np.nanmean(tr, 1), thr=0.10), "n_diverged": int(diverged[ok, j].sum()),
                        "test_mean": np.nanmean(te, 1).tolist(), "test_std": np.nanstd(te, 1).tolist(),
                        "train_mean": np.nanmean(tr, 1).tolist(),
-                       "memorized_mean": np.nanmean(A["train_noisy_memorized"][:, j], 1).tolist()})
+                       "memorized_mean": np.nanmean(A["train_noisy_memorized"][ok, j], 1).tolist()})
 
     # Paired per-seed gaps (fixed minus each tuned arm), with a bootstrap CI of the seed mean.
     def gap_ci(g):
@@ -269,6 +276,7 @@ def summarize(runs, baseline_lr, n_boot=2000, rng_seed=0) -> dict:
     fit_train_at_peak = float(fit_train_mean[peak_i])
     return {
         "widths": widths.tolist(), "lrs": lrs.tolist(), "seeds": seeds.tolist(), "dropped_seeds": dropped,
+        "partial_widths": widths[~ran.all(axis=1)].tolist(),
         "n_runs": len(runs), "n_diverged": int(diverged.sum()),
         "diverged_cells": [[int(widths[i]), float(lrs[j]), int(seeds[k])] for i, j, k in zip(*np.nonzero(diverged))],
         "bootstrap_note": "3 seeds give only 10 distinct resamples; CIs are rough" if len(seeds) <= 3 else "",
