@@ -41,6 +41,11 @@ def _save(fig, out: Path, name: str):
         fig.savefig(out / f"{name}.{ext}", dpi=200)
 
 
+def _lr(lr):
+    """Short learning-rate label used in every figure: 1e-4, 3e-5."""
+    return f"{lr:.0e}".replace("e-0", "e-")
+
+
 def _width_labels(widths):
     """Label every width, or only powers of 2 when there are too many to fit."""
     if len(widths) <= 10:
@@ -128,7 +133,7 @@ def fig_heatmap(runs, summ, out, prefix):
     ax.plot(np.arange(len(widths)) + 0.34, np.array(fsel) + 0.3, "^", ms=3.5, mfc=AQUA, mec="white", mew=0.5,
             ls="none", label="tuned among fitting rates")
     ax.set_xticks(range(len(widths)), [str(w) for w in widths], fontsize=6 if len(widths) > 10 else 7)
-    ax.set_yticks(range(len(lrs)), [f"{lr:g}" for lr in lrs])
+    ax.set_yticks(range(len(lrs)), [_lr(lr) for lr in lrs])
     ax.set_xlabel("width k")
     ax.set_ylabel("learning rate")
     cb = fig.colorbar(im, ax=ax, pad=0.01)
@@ -137,7 +142,7 @@ def fig_heatmap(runs, summ, out, prefix):
     ax.legend(loc="upper center", bbox_to_anchor=(0.5, 1.16), ncol=3, fontsize=6.5,
               handles=ax.get_legend_handles_labels()[0] +
               [plt.Rectangle((0, 0), 1, 1, fill=False, ec=INK, lw=0.8)],
-              labels=ax.get_legend_handles_labels()[1] + ["fits noisy labels (train err <= 1%)"])
+              labels=ax.get_legend_handles_labels()[1] + ["fits noisy labels (train err $\\leq$ 1%)"])
     _save(fig, out, f"{prefix}_heatmap")
     plt.close(fig)
 
@@ -148,7 +153,7 @@ def fig_per_lr(summ, out, prefix):
     import matplotlib.pyplot as plt
     p = summ["per_lr"]
     x = np.arange(len(p))
-    labels = [f"{q['lr']:.0e}".replace("e-0", "e-") for q in p]
+    labels = [_lr(q["lr"]) for q in p]
     fig, (a1, a2) = plt.subplots(1, 2, figsize=(5.5, 2.2))
     for key, ci, label, c, m, dx in (("H", "H_ci", "H (in region)", BLUE, "o", -0.1),
                                      ("bump", "bump_ci", "bump (no region)", ORANGE, "s", 0.1)):
@@ -203,7 +208,7 @@ def fig_long(long_runs, out, prefix, lrs=(1e-4, 1e-3), size=(5.5, 2.6)):
                 mu, sd = v.mean(0), v.std(0)
                 ax = axes[row, col]
                 ax.fill_between(ep[keep], mu - sd, mu + sd, color=c, alpha=0.18, lw=0)
-                ax.plot(ep[keep], mu, ls=ls, marker=mk, ms=2.5, lw=1.3, color=c, label=f"lr {lr:g}")
+                ax.plot(ep[keep], mu, ls=ls, marker=mk, ms=2.5, lw=1.3, color=c, label=f"lr {_lr(lr)}")
         for row in (0, 1):
             axes[row, col].axvline(500, color=INK2, lw=0.8, ls=":")
             axes[row, col].set_xscale("log")
@@ -258,7 +263,7 @@ def fig_mem_path(runs, out, prefix, widths=(8, 10), lrs=(1e-4, 1e-3), size=(5.5,
             eps = [e for e in sorted(pts) if e >= 20] or sorted(pts)   # skip the early, pre-memorization descent
             m = np.array([np.mean(pts[e], 0) for e in eps])
             c, mk, ls = styles[lr]
-            ax.plot(m[:, 0], m[:, 1], ls=ls, marker=mk, ms=3, lw=1.3, color=c, label=f"lr {lr:g}")
+            ax.plot(m[:, 0], m[:, 1], ls=ls, marker=mk, ms=3, lw=1.3, color=c, label=f"lr {_lr(lr)}")
             for k in ((0, -1) if lr == lrs[0] else (-1,)):   # one start label keeps the corner readable
                 ax.annotate(f"ep {eps[k]}", m[k], textcoords="offset points", xytext=(0, 5), ha="center",
                             fontsize=6, color=INK2)

@@ -142,7 +142,7 @@ def plot(out):
         a2.plot(w, d["train_mean"], ls=ls, marker=m, ms=3, lw=1.2, color=c)
         if d["w_star_10"]:
             a2.axvline(d["w_star_10"], color=c, lw=0.8, ls=":")
-    a1.plot([], [], "o", ms=7, mfc="none", mec=figures.INK, mew=0.8, label="new widths 3, 5, 7")
+    a1.plot([], [], "o", ms=7, mfc="none", mec=figures.INK, mew=0.8, label="added widths 3, 5, 7")
     a1.set_ylabel("test error")
     a1.legend(loc="upper right")
     a2.axhline(0.10, color=figures.INK2, lw=0.6, ls="-.")
