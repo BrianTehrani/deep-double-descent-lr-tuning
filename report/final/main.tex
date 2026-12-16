@@ -29,7 +29,7 @@
 \maketitle
 
 \begin{abstract}
-Nakkiran et al.\ report that test error peaks when a network is just able to fit its training labels, and attribute the peak to this interpolation threshold. Every model size in their experiments uses one learning rate. We test whether that shared rate causes much of the peak by repeating their noisy CIFAR-10 ResNet18 width sweep with the rate chosen per width on a validation split (280 runs, 5 seeds). At the paper's rate we find a peak of 0.03 in test error, and tuning roughly halves it (to 0.014), but our pre-registered rule cannot decide: its measure of the fixed-rate peak is not reliably above zero, and the tuned models do not fit the noise at the peak width. Descriptively, the tuned rate stays about 0.1 better even when longer training lets both rates fit almost all the noise, but each rate's bump sits at its own threshold, as the paper predicts.
+Nakkiran et al.\ report that test error peaks when a network is just able to fit its training labels, and attribute the peak to this interpolation threshold. Every model size in their experiments uses one learning rate. We test whether that shared rate causes much of the peak by repeating their noisy CIFAR-10 ResNet18 width sweep with the rate chosen per width on a validation split (280 runs, 5 seeds). At the paper's rate we find a peak of 0.03 in test error, and tuning roughly halves it (to 0.014), but our pre-registered rule cannot decide: its measure of the fixed-rate peak is not reliably above zero, and the tuned models do not fit the noise at the peak width. Descriptively, the tuned rate stays about 0.1 better even when longer training lets both rates fit almost all the noise, but each rate's bump sits near its own threshold, as the paper predicts.
 \end{abstract}
 
 % ------------------------------------------------------------------
@@ -56,9 +56,9 @@ We study \emph{Deep Double Descent: Where Bigger Models and More Data Hurt} \cit
   \item \textbf{Fig.~28 (mechanism).} An ensemble of 5 models helps most near the critical regime, which the authors read as noise sensitivity near the threshold.
 \end{itemize}
 
-\paragraph{What is convincing.} The \emph{what} is well supported: the peak appears for ResNets, CNNs, and Transformers, with SGD and Adam, on several datasets, and in Fig.~1 it dwarfs the seed spread.
+\paragraph{What is convincing.} The peak itself is well supported: it appears for ResNets, CNNs, and Transformers, with SGD and Adam, on several datasets, and in Fig.~1 it dwarfs the seed spread.
 
-\paragraph{What is not.} The \emph{why} is much weaker, for four reasons.
+\paragraph{What is not.} The explanation is much weaker, for four reasons.
 \begin{enumerate}
   \item \textbf{The evidence for the mechanism is correlational.} Every intervention moves the threshold and the peak together, so ``the threshold causes the peak'' is never separated from ``this recipe behaves badly near the threshold.'' EMC uses a heuristic cutoff ($\epsilon = 0.1$) and is never computed for deep networks; ``training error near zero'' stands in for it.
   \item \textbf{One recipe for every size.} App.~B.2 says the recipes were chosen because they ``optimize well'' and do not need ``experiment-specific hyperparameter tuning.'' The robustness checks (Figs.~6, 16 to 18) swap the optimizer or schedule but never tune per width. Yet the best learning rate shifts with width in standard parametrization \citep{yang2021tensor}, and the same first author later showed that weight decay tuned per model size makes CNN test error largely monotonic \citep{nakkiran2021optimal}. The paper itself notes, in the caption of Fig.~22, that ``using the same initial learning rate for all weight decay values led to training instabilities.''
@@ -66,17 +66,17 @@ We study \emph{Deep Double Descent: Where Bigger Models and More Data Hurt} \cit
   \item \textbf{The account is hard to refute.} EMC is defined by the whole training procedure and is read off from where train error reaches zero, so any change that moves the peak can be said to have moved EMC. Fig.~28 fits the authors' story, but an ensemble also averages out any seed-to-seed instability, including one caused by a poorly matched learning rate.
 \end{enumerate}
 
-\paragraph{What the evidence does and does not show.} It shows a peak near the threshold \emph{under one fixed recipe}, not that the peak would survive if each width were trained well. We target that gap.
+\paragraph{What the evidence does and does not show.} It shows a peak near the threshold \emph{under one fixed recipe}; our experiment asks whether the peak survives when each width is trained well.
 
 % ------------------------------------------------------------------
 \section{Alternative hypothesis}
 \label{sec:alt}
 
-\paragraph{Statement.} In the paper's Fig.~1 setting, much of the peak comes from using one untuned learning rate for every width. Precisely: if the Adam learning rate is chosen separately at each width by validation error, the peak height $H$ falls by at least 50\% relative to the fixed rate $10^{-4}$, \emph{while the tuned models still fit the noisy training labels} (train error at most 1\%) at the peak width.
+\paragraph{Statement.} In the paper's Fig.~1 setting, much of the peak comes from using one untuned learning rate for every width. If the Adam learning rate is chosen separately at each width by validation error, the peak height $H$ should fall by at least 50\% relative to the fixed rate $10^{-4}$, \emph{while the tuned models still fit the noisy training labels} (train error at most 1\%) at the peak width.
 
 \paragraph{Why this is plausible.} Near the threshold the network has just enough capacity to memorize the noisy labels, and how well it does so depends on the optimizer; the model-wise peak appears only when the optimizer reaches a low enough loss, which depends on the learning rate \citep{liu2023understanding, kuzborskij2021role}. A rate that suits widths 4 and 64 need not suit width 12.
 
-\paragraph{Consistency with the paper's results.} A poorly matched recipe hurts most where fitting is hardest, at the threshold, and more noisy labels make it worse. Optimal early stopping, which tunes the training budget per width, removes most peaks. The SGD and Adam runs both use one recipe for every width.
+\paragraph{Consistency with the paper's results.} A poorly matched recipe hurts most where fitting is hardest, at the threshold, and more noisy labels make it worse. Optimal early stopping, which tunes the training budget per width, removes most peaks. The paper's SGD and Adam runs do not rule this out, since both use one recipe for every width.
 
 \paragraph{What would tell them apart.} The paper predicts that tuning may \emph{move} the peak, since a new rate changes EMC, but not shrink it. We predict a much \emph{smaller} peak while the models still interpolate.
 
@@ -154,17 +154,17 @@ Tuned among fitting rates & 16 & 8 & 0.030 (0.000, 0.041) & 0.030 & 0.087 \\
 
 \paragraph{Descriptive evidence for the paper.} Used at every width, each rate has its bump at or next to the first width where its train error drops below 10\% (bumps at $k=32$, 12, 8, 6, 5 from $10^{-5}$ to $10^{-3}$), so the peak follows the threshold. The four slower rates have bumps of similar height (0.027 to 0.032), though the region misses the one at $3{\times}10^{-4}$ (Fig.~\ref{fig:perlr}). At $10^{-3}$, the rate validation picks, the bump is 0.014 (CI 0.006 to 0.024), 55\% below the fixed rate's (paired CI 32\% to 75\%; Fig.~\ref{fig:fill}).
 
-\paragraph{Which hypothesis the results favor.} Neither, firmly. The pre-registered test is inconclusive; descriptively, the results lean toward the alternative on the peak's height and the paper on its location, in one optimizer and one reduced setting.
+\paragraph{Which hypothesis the results favor.} The pre-registered test favors neither. Descriptively, the results lean toward the alternative on the peak's height and toward the paper on its location, for one optimizer in one reduced setting.
 
 % ------------------------------------------------------------------
 \section{Discussion and limitations}
 \label{sec:discussion}
 
-\paragraph{What we conclude.} The threshold sets \emph{where} a peak can appear: every rate's bump sits at or next to its own 10\% threshold. A well-tuned rate halves the peak, and its edge survives when both rates fit the noise, but the peak does not vanish; we cannot show that the paper's peak is a tuning artifact.
+\paragraph{What we conclude.} The threshold sets \emph{where} a peak can appear: every rate's bump sits at or next to its own 10\% threshold. A well-tuned rate halves the peak and keeps its edge when both rates fit almost all the noise. Since half the peak remains, we cannot show that the paper's peak is a tuning artifact.
 
 \paragraph{What is still uncertain.} Our runs are smaller than the paper's, and so is our peak. The halved bump is from post hoc runs. The valley moves between seeds, which pulls the fixed arm's interval to zero. Validation picks our top rate ($10^{-3}$) at 12 of 13 widths, so a faster one may do better. We tune only Adam's rate; more compute would allow faster rates, full-size runs, weight decay tuning, and SGD.
 
-\paragraph{What we learned.} A broad claim is only as strong as the knobs actually turned. The paper never varies the per-width rate, and the details that matter most here (App.~B.2, Fig.~22) appear only in its appendix. Our own rule, too, assumed where the peak and valley would be.
+\paragraph{What we learned.} A robustness check covers only the settings it varies. The paper never tunes the rate per width, and the details that matter most here (App.~B.2, Fig.~22) appear only in its appendix. Our own rule, too, assumed where the peak and valley would be.
 
 \bibliographystyle{plainnat-hyphen}
 \bibliography{refs}
@@ -242,7 +242,7 @@ For a given seed, the data subset, noisy labels, initial weights, and batch orde
 \label{app:toy}
 Before the main experiment we ran the full pipeline on a one-hidden-layer MLP on MNIST (Appendix~A; Fig.~\ref{fig:toy}). The fixed rate ($10^{-3}$) shows a small peak: test error 0.400 at width 12 against a valley of 0.376 at width 8 ($H = 0.024$, 95\% CI 0.012 to 0.045), with the threshold at width 16.
 
-\textbf{Main arm.} Validation picks the smallest rate, $3{\times}10^{-5}$, at almost every width, and the peak shrinks by 72\%. That rate never fits the noisy labels in 1,000 epochs (train error 0.24 at width 12), so its test error is much lower (0.14) for the classical reason: it never memorizes the noise. The guard applies, and the main arm does not support the alternative. This is early stopping in disguise, which the paper also predicts.
+\textbf{Main arm.} Validation picks the smallest rate, $3{\times}10^{-5}$, at almost every width, and the peak shrinks by 72\%. That rate never fits the noisy labels in 1,000 epochs (train error 0.24 at width 12), so its test error is much lower (0.14) for the classical reason: it never memorizes the noise. The guard applies, and the main arm does not support the alternative. The slow rate acts like early stopping, which the paper also predicts.
 
 \textbf{Secondary arm.} Among rates that fit the noisy labels, tuning leaves the peak unchanged ($S = 0\%$), because the peak sits at width 12, just short of the 1\% threshold, where no rate fits. The toy result therefore supports the paper, with the caveat that its peak is small.
 
@@ -251,7 +251,7 @@ An earlier version of the secondary arm reused the main selection at widths wher
 \begin{figure}[H]
 \centering
 \includegraphics[width=0.8\linewidth]{figures/toy_main.pdf}
-\caption{\textbf{In the toy setting, the tuned arm wins by never fitting the noise.} One-hidden-layer MLP on MNIST: test error (top) and train error on noisy labels (bottom) against width, for the fixed rate, the arm tuned on validation, and the arm tuned among fitting rates. Bands: one standard deviation over 5 seeds. The tuned arm's train error stays far above 1\% through the critical region, so its low test error is early stopping in disguise.}
+\caption{\textbf{In the toy setting, the tuned arm wins by never fitting the noise.} One-hidden-layer MLP on MNIST: test error (top) and train error on noisy labels (bottom) against width, for the fixed rate, the arm tuned on validation, and the arm tuned among fitting rates. Bands: one standard deviation over 5 seeds. The tuned arm's train error stays far above 1\% through the critical region.}
 \label{fig:toy}
 \end{figure}
 
@@ -288,7 +288,7 @@ Laptop follow-up, widths 3, 5, 7 and hardware check (34 runs) & 4.2 & 0 \\
 
 \textbf{Failed attempts and mistakes.}
 \begin{itemize}
-  \item \emph{Idle instance.} Batch 1 finished in about 13 hours, but the laptop process meant to shut the instance down ended with our editor session, and the instance sat idle for about 103 hours (about 1,650 credits). For batch 2 the instance scheduled its own shutdown, both as a hard cap and shortly after the job ends.
+  \item \emph{Idle instance.} Batch 1 finished in about 13 hours, but the laptop process meant to shut the instance down ended with our editor session, and the instance sat idle for about 103 hours (about 1,650 credits). For batch 2 the instance scheduled its own shutdown, both as a hard cap and shortly after the job ended.
   \item \emph{Full-size training was out of reach.} On 45,000 images, width 12 at the paper's rate had fit only 61\% of the noisy labels after 400 epochs, so we moved to 10,000 images (Section~\ref{sec:design}).
   \item \emph{GPU crash.} Two width-64 runs at once on the A100 slice failed with a CUDA launch error; wide models then ran one at a time.
   \item \emph{Secondary-arm fallback bug.} Described in Appendix~\ref{app:toy}; caught on the toy data before any CIFAR-10 grid data existed.
